@@ -1,0 +1,361 @@
+/* =====================================================================
+ * SKYACE MINIGAME — SUPABASE SYNC HELPER
+ * Điền SUPABASE_URL và SUPABASE_ANON_KEY từ:
+ * Supabase Dashboard -> Project Settings -> API
+ * ===================================================================== */
+(() => {
+  'use strict';
+
+  const SUPABASE_CONFIG = {
+    url: 'https://sxayjwiuaudqnuktzzuf.supabase.co',
+    anonKey: 'sb_publishable_VCLMnIafsADCBexv3gvMQQ_fjusTIcI'
+  };
+
+  const isConfigured =
+    typeof window.supabase !== 'undefined' &&
+    SUPABASE_CONFIG.url &&
+    SUPABASE_CONFIG.anonKey &&
+    !SUPABASE_CONFIG.url.includes('YOUR_PROJECT_REF') &&
+    !SUPABASE_CONFIG.anonKey.includes('YOUR_SUPABASE_ANON_KEY');
+  const client = isConfigured
+    ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
+    : null;
+
+  // Đồng bộ đồng hồ & seed chung giữa mọi thiết bị
+  const syncState = {
+    enabled: !!client,
+    ready: false,
+    seed: 'skyace_local_fallback_seed',
+    epochMs: 1700000000000,
+    clockOffsetMs: 0 // serverNow - Date.now()
+  };
+
+  // ==================== DETERMINISTIC PRNG (CÙNG CẦU MỌI MÁY) ====================
+  function fnv1a32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function seededRand(label) {
+    let x = fnv1a32(`${syncState.seed}:${label}`);
+    x ^= x << 13; x >>>= 0;
+    x ^= x >>> 17; x >>>= 0;
+    x ^= x << 5; x >>>= 0;
+    return (x >>> 0) / 4294967296;
+  }
+
+  const CRASH_BUCKETS = [[1.0, 1.2], [1.2, 1.5], [1.5, 2], [2, 3], [3, 5], [5, 10], [10, 45], [45, 150]];
+  const CRASH_WEIGHTS_NORMAL = [13, 17, 17, 21, 16, 9, 6.5, 0.5];
+  const CRASH_WAIT_MS = 5500;
+  const CRASH_PAUSE_MS = 2400;
+  const CRASH_EXP_RATE = 0.072;
+  const DAY_MS = 86400000;
+
+  function pickWeightedIdx(weights, r01) {
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let r = r01 * sum;
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i];
+      if (r < 0) return i;
+    }
+    return weights.length - 1;
+  }
+
+  function getCrashPointForRound(roundId) {
+    const idx = pickWeightedIdx(CRASH_WEIGHTS_NORMAL, seededRand(`crash:b:${roundId}`));
+    const [lo, hi] = CRASH_BUCKETS[idx];
+    if (idx === 0 && seededRand(`crash:z:${roundId}`) < 0.08) return 1.00;
+    const v = lo * Math.pow(hi / lo, seededRand(`crash:v:${roundId}`));
+    return Math.min(150.0, Math.max(1.01, Math.floor(v * 100) / 100));
+  }
+
+  function getCrashFlightDurationMs(crashPoint) {
+    if (crashPoint <= 1.0) return 120;
+    return Math.max(200, Math.ceil((Math.log(crashPoint) / CRASH_EXP_RATE) * 1000));
+  }
+
+  function getCrashRoundDurationMs(crashPoint) {
+    return CRASH_WAIT_MS + getCrashFlightDurationMs(crashPoint) + CRASH_PAUSE_MS;
+  }
+
+  function getServerNowMs() {
+    return Date.now() + syncState.clockOffsetMs;
+  }
+
+  // Tìm phiên Crash hiện tại dựa trên mốc đầu ngày UTC (mọi máy cùng đồng hồ -> cùng phiên!)
+  function getCurrentCrashState(nowMs = getServerNowMs()) {
+    const dayIndex = Math.floor(nowMs / DAY_MS);
+    const dayStartMs = dayIndex * DAY_MS;
+    const baseRoundId = 6650000 + (dayIndex % 10000) * 10000;
+
+    let t = dayStartMs;
+    let offset = 0;
+    while (offset < 12000) {
+      const roundId = baseRoundId + offset;
+      const crashPoint = getCrashPointForRound(roundId);
+      const flightMs = getCrashFlightDurationMs(crashPoint);
+      const totalMs = CRASH_WAIT_MS + flightMs + CRASH_PAUSE_MS;
+      if (t + totalMs > nowMs) {
+        const elapsedMs = Math.max(0, nowMs - t);
+        let phase = 'waiting';
+        if (elapsedMs >= CRASH_WAIT_MS + flightMs) phase = 'crashed';
+        else if (elapsedMs >= CRASH_WAIT_MS) phase = 'flying';
+        return {
+          roundId,
+          crashPoint,
+          phase,
+          startMs: t,
+          elapsedMs,
+          waitMs: CRASH_WAIT_MS,
+          flightMs,
+          pauseMs: CRASH_PAUSE_MS,
+          totalMs
+        };
+      }
+      t += totalMs;
+      offset += 1;
+    }
+    const fallbackId = baseRoundId + offset;
+    const cp = getCrashPointForRound(fallbackId);
+    return {
+      roundId: fallbackId,
+      crashPoint: cp,
+      phase: 'waiting',
+      startMs: nowMs,
+      elapsedMs: 0,
+      waitMs: CRASH_WAIT_MS,
+      flightMs: getCrashFlightDurationMs(cp),
+      pauseMs: CRASH_PAUSE_MS,
+      totalMs: getCrashRoundDurationMs(cp)
+    };
+  }
+
+  function getCrashHistory(currentRoundId, count = 60) {
+    const arr = [];
+    for (let i = 1; i <= count; i++) {
+      arr.push(getCrashPointForRound(currentRoundId - i));
+    }
+    return arr;
+  }
+
+  // ==================== TÀI XỈU (CÙNG CẦU, CÙNG ĐẾM NGƯỢC) ====================
+  const TX_BET_SEC = 30;
+  const TX_RESULT_SEC = 12;
+  const TX_TOTAL_MS = (TX_BET_SEC + TX_RESULT_SEC) * 1000;
+
+  function getTxDiceForRound(roundId) {
+    const d1 = 1 + Math.floor(seededRand(`tx:${roundId}:1`) * 6);
+    const d2 = 1 + Math.floor(seededRand(`tx:${roundId}:2`) * 6);
+    const d3 = 1 + Math.floor(seededRand(`tx:${roundId}:3`) * 6);
+    return [d1, d2, d3];
+  }
+
+  function getCurrentTxState(nowMs = getServerNowMs()) {
+    const rel = nowMs - syncState.epochMs;
+    const idx = Math.floor(rel / TX_TOTAL_MS);
+    const roundId = 4239400 + idx;
+    const elapsedMs = ((rel % TX_TOTAL_MS) + TX_TOTAL_MS) % TX_TOTAL_MS;
+    const betMs = TX_BET_SEC * 1000;
+    const phase = elapsedMs < betMs ? 'betting' : 'result';
+    const secondsLeft = phase === 'betting'
+      ? Math.max(1, Math.ceil((betMs - elapsedMs) / 1000))
+      : Math.max(0, Math.ceil((TX_TOTAL_MS - elapsedMs) / 1000));
+    const dice = getTxDiceForRound(roundId);
+    return { roundId, phase, elapsedMs, secondsLeft, dice };
+  }
+
+  function getTxHistory(currentRoundId, count = 30) {
+    const list = [];
+    for (let i = 1; i <= count; i++) {
+      const r = currentRoundId - i;
+      const dice = getTxDiceForRound(r);
+      const sum = dice[0] + dice[1] + dice[2];
+      list.push({ round: r, dice, sum, res: sum >= 11 ? 'tai' : 'xiu' });
+    }
+    return list;
+  }
+
+  // ==================== API & REALTIME ====================
+  async function init() {
+    if (!client) {
+      syncState.ready = true;
+      return syncState;
+    }
+    try {
+      const t0 = Date.now();
+      const { data, error } = await client.rpc('get_game_sync');
+      const t1 = Date.now();
+      if (!error && data) {
+        const midpoint = (t0 + t1) / 2;
+        syncState.seed = String(data.seed || syncState.seed);
+        syncState.epochMs = Number(data.epoch_ms || syncState.epochMs);
+        syncState.clockOffsetMs = Number(data.server_now_ms || midpoint) - midpoint;
+      }
+    } catch (err) {
+      console.warn('[SkyAceSync] Không lấy được seed server, dùng chế độ dự phòng:', err);
+    }
+    syncState.ready = true;
+    return syncState;
+  }
+
+  async function register(username, passwordHash) {
+    if (!client) return { ok: false, fallback: true };
+    const { data, error } = await client.rpc('register_player', {
+      p_username: username,
+      p_password_hash: passwordHash
+    });
+    if (error) return { ok: false, error: 'Lỗi kết nối máy chủ: ' + error.message };
+    return data;
+  }
+
+  async function login(username, passwordHash) {
+    if (!client) return { ok: false, fallback: true };
+    const { data, error } = await client.rpc('login_player', {
+      p_username: username,
+      p_password_hash: passwordHash
+    });
+    if (error) return { ok: false, error: 'Lỗi kết nối máy chủ: ' + error.message };
+    return data;
+  }
+
+  async function savePlayerState(usernameKey, passwordHash, state) {
+    if (!client || !usernameKey || !passwordHash) return { ok: false };
+    try {
+      const { data, error } = await client.rpc('save_player_state', {
+        p_username_key: usernameKey,
+        p_password_hash: passwordHash,
+        p_balance: Math.round(state.balance || 0),
+        p_safe_balance: Math.round(state.safeBalance || 0),
+        p_phone: String(state.phone || ''),
+        p_flappy_best: Math.round(state.flappyBest || 0),
+        p_total_bets: Math.round(state.totalBets || 0),
+        p_best_mult: Number((state.bestMult || 0).toFixed(2)),
+        p_sound_on: state.soundOn !== false,
+        p_music_on: state.musicOn !== false,
+        p_history: Array.isArray(state.history) ? state.history.slice(0, 60) : []
+      });
+      if (error) return { ok: false, error: error.message };
+      return data;
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+
+  async function changePassword(usernameKey, oldHash, newHash) {
+    if (!client) return { ok: false, fallback: true };
+    const { data, error } = await client.rpc('change_player_password', {
+      p_username_key: usernameKey,
+      p_old_hash: oldHash,
+      p_new_hash: newHash
+    });
+    if (error) return { ok: false, error: 'Lỗi kết nối máy chủ: ' + error.message };
+    return data;
+  }
+
+  async function fetchLeaderboard() {
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('get_leaderboard');
+      if (error || !Array.isArray(data)) return null;
+      return data.map(row => ({
+        name: row.username,
+        score: Number(row.score || 0)
+      }));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function loadRecentChat(room, limit = 25) {
+    if (!client) return [];
+    try {
+      const { data, error } = await client
+        .from('chat_messages')
+        .select('username, message, created_at')
+        .eq('room', room)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (error || !Array.isArray(data)) return [];
+      return data.reverse();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function sendChat(room, username, message) {
+    if (!client) return false;
+    try {
+      const { error } = await client
+        .from('chat_messages')
+        .insert({ room, username, message: String(message).slice(0, 120) });
+      return !error;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function subscribeChat(onMessage) {
+    if (!client) return null;
+    return client
+      .channel('skyace-chat-room')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_messages' },
+        payload => {
+          if (payload && payload.new && typeof onMessage === 'function') {
+            onMessage(payload.new);
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  // Realtime broadcast cho tổng cược Tài Xỉu của người chơi thật
+  let poolChannel = null;
+  function joinTxPoolChannel(onBetEvent) {
+    if (!client) return null;
+    poolChannel = client
+      .channel('skyace-tx-pools')
+      .on('broadcast', { event: 'tx_bet' }, ({ payload }) => {
+        if (payload && typeof onBetEvent === 'function') onBetEvent(payload);
+      })
+      .subscribe();
+    return poolChannel;
+  }
+
+  function broadcastTxBet(roundId, side, amount) {
+    if (!poolChannel) return;
+    poolChannel.send({
+      type: 'broadcast',
+      event: 'tx_bet',
+      payload: { roundId, side, amount: Math.round(amount) }
+    });
+  }
+
+  window.SkyAceSync = {
+    isConfigured,
+    state: syncState,
+    init,
+    getServerNowMs,
+    getCrashPointForRound,
+    getCurrentCrashState,
+    getCrashHistory,
+    getTxDiceForRound,
+    getCurrentTxState,
+    getTxHistory,
+    register,
+    login,
+    savePlayerState,
+    changePassword,
+    fetchLeaderboard,
+    loadRecentChat,
+    sendChat,
+    subscribeChat,
+    joinTxPoolChannel,
+    broadcastTxBet
+  };
+})();
