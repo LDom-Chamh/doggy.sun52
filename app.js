@@ -108,6 +108,9 @@
             history: Array.isArray(acc.history) && acc.history.length ? acc.history : [...INITIAL_HISTORY]
           };
         }
+        if (SYNC.isConfigured) {
+          return createDefaultUserData();
+        }
         currentUsername = '';
         setSessionUsername('');
       }
@@ -3837,6 +3840,11 @@
             ...res.user,
             history: Array.isArray(res.user.history) && res.user.history.length ? res.user.history : userState.history
           });
+        } else if (res && res.ok === false && res.error && !res.error.startsWith('Lỗi kết nối')) {
+          currentUsername = '';
+          currentPasswordHash = '';
+          setSessionUsername('');
+          applyLoadedState(loadUserStateFor(''));
         }
       }
 
