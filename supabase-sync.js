@@ -48,8 +48,16 @@
     return (x >>> 0) / 4294967296;
   }
 
-  const CRASH_BUCKETS = [[1.0, 1.2], [1.2, 1.5], [1.5, 2], [2, 3], [3, 5], [5, 10], [10, 45], [45, 150]];
-  const CRASH_WEIGHTS_NORMAL = [13, 17, 17, 21, 16, 9, 6.5, 0.5];
+  const GCFG_CRASH = (window.GAME_CONFIG && window.GAME_CONFIG.crash) || {};
+  const CRASH_BUCKETS = Array.isArray(GCFG_CRASH.buckets) && GCFG_CRASH.buckets.length === 8
+    ? GCFG_CRASH.buckets
+    : [[1.0, 1.2], [1.2, 1.5], [1.5, 2], [2, 3], [3, 5], [5, 10], [10, 45], [45, 150]];
+  const CRASH_WEIGHTS_NORMAL = Array.isArray(GCFG_CRASH.weights) && GCFG_CRASH.weights.length === 8
+    ? GCFG_CRASH.weights
+    : [8, 12, 18, 25, 19, 10, 7, 1];
+  const CRASH_INSTANT_CHANCE = typeof GCFG_CRASH.instantCrashChance === 'number'
+    ? GCFG_CRASH.instantCrashChance
+    : 0.04;
   const CRASH_WAIT_MS = 5500;
   const CRASH_PAUSE_MS = 2400;
   const CRASH_EXP_RATE = 0.072;
@@ -68,7 +76,7 @@
   function getCrashPointForRound(roundId) {
     const idx = pickWeightedIdx(CRASH_WEIGHTS_NORMAL, seededRand(`crash:b:${roundId}`));
     const [lo, hi] = CRASH_BUCKETS[idx];
-    if (idx === 0 && seededRand(`crash:z:${roundId}`) < 0.08) return 1.00;
+    if (idx === 0 && seededRand(`crash:z:${roundId}`) < CRASH_INSTANT_CHANCE) return 1.00;
     const v = lo * Math.pow(hi / lo, seededRand(`crash:v:${roundId}`));
     return Math.min(150.0, Math.max(1.01, Math.floor(v * 100) / 100));
   }
