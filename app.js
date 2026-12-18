@@ -1068,10 +1068,15 @@
     autoMultValEl: document.getElementById(`auto-mult-val-${idx}`)
   }));
 
-  const CRASH_BUCKETS = [[1.0, 1.2], [1.2, 1.5], [1.5, 2], [2, 3], [3, 5], [5, 10], [10, 45], [45, 150]];
-  const CRASH_REGIMES = {
+  const GCFG = window.GAME_CONFIG || {};
+  const GCFG_CRASH = GCFG.crash || {};
+  const GCFG_BOTS = GCFG.bots || {};
+  const CRASH_BUCKETS = Array.isArray(GCFG_CRASH.buckets) && GCFG_CRASH.buckets.length === 8
+    ? GCFG_CRASH.buckets
+    : [[1.0, 1.2], [1.2, 1.5], [1.5, 2], [2, 3], [3, 5], [5, 10], [10, 45], [45, 150]];
+  const CRASH_REGIMES = GCFG_CRASH.regimes || {
     nha: { weights: [3, 7, 11, 27, 26, 14, 11.3, 0.7], rounds: [3, 6] },
-    an:  { weights: [21, 25, 22, 16, 8, 5, 2.7, 0.3], rounds: [4, 8] }
+    an:  { weights: [14, 18, 21, 21, 13, 8, 4.5, 0.5], rounds: [3, 6] }
   };
   let crashRegime = Math.random() < 0.5 ? 'nha' : 'an';
   let crashRegimeLeft = 0;
@@ -1094,7 +1099,7 @@
     crashRegimeLeft -= 1;
     const idx = pickWeightedIndex(CRASH_REGIMES[crashRegime].weights);
     const [lo, hi] = CRASH_BUCKETS[idx];
-    if (idx === 0 && Math.random() < 0.1) return 1.00;
+    if (idx === 0 && Math.random() < (typeof GCFG_CRASH.instantCrashChance === 'number' ? GCFG_CRASH.instantCrashChance : 0.04)) return 1.00;
     const v = lo * Math.pow(hi / lo, Math.random());
     return Math.min(150.0, Math.max(1.01, Math.floor(v * 100) / 100));
   }
@@ -1112,10 +1117,23 @@
     'vừa rút xong nó nổ', 'húp nhẹ thơm', 'nốt tay cuối gỡ lại vốn'
   ];
 
-  function appendChat(user, text, isMe = false) {
+  const BOT_NAME_POOL = Array.isArray(GCFG_BOTS.names) && GCFG_BOTS.names.length
+    ? GCFG_BOTS.names
+    : BOT_NAMES.map(n => n.replace('...', ''));
+  const CRASH_BOT_LINES = Array.isArray(GCFG_BOTS.crashMessages) && GCFG_BOTS.crashMessages.length
+    ? GCFG_BOTS.crashMessages
+    : CHAT_LINES;
+  const TX_BOT_LINES = Array.isArray(GCFG_BOTS.taixiuMessages) && GCFG_BOTS.taixiuMessages.length
+    ? GCFG_BOTS.taixiuMessages
+    : ['phiên này theo tài hay xỉu ae', 'xỉu đi ae cầu đang bệt', 'tài sáng cửa quá', 'bẻ cầu xỉu nào ae ơi'];
+  const BOT_INTERVAL_MS = typeof GCFG_BOTS.intervalMs === 'number' && GCFG_BOTS.intervalMs >= 1000
+    ? GCFG_BOTS.intervalMs
+    : 3800;
+
+  function appendChat(user, text, isReal = false) {
     const div = document.createElement('div');
     div.className = 'chat-msg';
-    div.innerHTML = `<span class="chat-user ${isMe ? 'me' : ''}">${escapeHtml(user)}:</span><span>${escapeHtml(text)}</span>`;
+    div.innerHTML = `<span class="chat-user ${isReal ? 'real' : ''}">${escapeHtml(user)}:</span><span>${escapeHtml(text)}</span>`;
     chatMessagesEl.appendChild(div);
     while (chatMessagesEl.children.length > 45) chatMessagesEl.removeChild(chatMessagesEl.firstChild);
     chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
@@ -1125,17 +1143,17 @@
     ['Nhilop', 'Sẵn sàng cất cánh chưa ae'],
     ['hoinnmed', 'Auto rút x2 cho chắc'],
     ['Nvt329', 'Chúc ae bay cao nhé']
-  ].forEach(([u, t]) => appendChat(u, t));
+  ].forEach(([u, t]) => appendChat(u, t, false));
 
   setInterval(() => {
     if (!gameScreen.classList.contains('active')) return;
-    if (Math.random() < 0.45) {
-      const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)].replace('...', '');
-      appendChat(name, CHAT_LINES[Math.floor(Math.random() * CHAT_LINES.length)]);
+    if (GCFG_BOTS.enabled !== false && Math.random() < (typeof GCFG_BOTS.crashChance === 'number' ? GCFG_BOTS.crashChance : 0.45)) {
+      const name = BOT_NAME_POOL[Math.floor(Math.random() * BOT_NAME_POOL.length)];
+      appendChat(name, CRASH_BOT_LINES[Math.floor(Math.random() * CRASH_BOT_LINES.length)], false);
     }
     const baseOnline = 115 + Math.floor(Math.random() * 20);
     onlineCountEl.textContent = String(baseOnline);
-  }, 3500);
+  }, BOT_INTERVAL_MS);
 
   chatFormEl.addEventListener('submit', e => {
     e.preventDefault();
@@ -1968,7 +1986,7 @@
 
   function renderTxHistory() {
     txHistoryDotsEl.innerHTML = '';
-    tx.history.slice(0, 14).forEach(h => {
+    tx.history.slice(0, 14).reverse().forEach(h => {
       const dot = document.createElement('span');
       dot.className = `tx-dot ${h.res}`;
       dot.title = `#${h.round}: ${h.sum} (${h.res === 'tai' ? 'TÀI' : 'XỈU'})`;
@@ -2262,16 +2280,25 @@
   const txChatInputEl = document.getElementById('tx-chat-input');
   const txOnlineEl = document.getElementById('tx-online-count');
 
-  function txChatAppend(user, text, isMe = false) {
+  function txChatAppend(user, text, isReal = false) {
     const div = document.createElement('div');
     div.className = 'tx-chat-msg';
-    div.innerHTML = `<span class="tx-chat-user ${isMe ? 'me' : ''}">${escapeHtml(user)}:</span><span>${escapeHtml(text)}</span>`;
+    div.innerHTML = `<span class="tx-chat-user ${isReal ? 'real' : ''}">${escapeHtml(user)}:</span><span>${escapeHtml(text)}</span>`;
     txChatMessagesEl.appendChild(div);
     while (txChatMessagesEl.children.length > 40) txChatMessagesEl.removeChild(txChatMessagesEl.firstChild);
     txChatMessagesEl.scrollTop = txChatMessagesEl.scrollHeight;
   }
 
-  [['Nvt329', 'phiên này theo tài hay xỉu ae'], ['Messi7', 'xỉu đi ae cầu đang bệt']].forEach(([u, t]) => txChatAppend(u, t));
+  [['Nvt329', 'phiên này theo tài hay xỉu ae'], ['Messi7', 'xỉu đi ae cầu đang bệt']].forEach(([u, t]) => txChatAppend(u, t, false));
+  setInterval(() => {
+    if (!txPopup.classList.contains('active') && !document.body.classList.contains('tx-open')) {
+      if (txPopup.classList.contains('hidden')) return;
+    }
+    if (GCFG_BOTS.enabled !== false && Math.random() < (typeof GCFG_BOTS.taixiuChance === 'number' ? GCFG_BOTS.taixiuChance : 0.45)) {
+      const name = BOT_NAME_POOL[Math.floor(Math.random() * BOT_NAME_POOL.length)];
+      txChatAppend(name, TX_BOT_LINES[Math.floor(Math.random() * TX_BOT_LINES.length)], false);
+    }
+  }, BOT_INTERVAL_MS);
   txChatFormEl.addEventListener('submit', e => {
     e.preventDefault();
     const txt = txChatInputEl.value.trim();
@@ -2323,21 +2350,21 @@
   // Exact multipliers grounded from uploaded gameplay video & screenshots
   const STRIKER_MODES = {
     amateur: {
-      name: 'NGHIỆP DƯ',
-      mults: [1.2, 1.6, 2.2, 3.5, 5.8, 10.5, 21.1, 47.5, 117.0],
-      saveChance: 1 / 3,
+      name: (GCFG.striker && GCFG.striker.amateur && GCFG.striker.amateur.name) || 'NGHIỆP DƯ',
+      mults: (GCFG.striker && GCFG.striker.amateur && Array.isArray(GCFG.striker.amateur.mults) ? GCFG.striker.amateur.mults : [1.2, 1.6, 2.2, 3.5, 5.8, 10.5, 21.1, 47.5, 117.0]),
+      saveChance: (GCFG.striker && GCFG.striker.amateur && typeof GCFG.striker.amateur.saveChance === 'number' ? GCFG.striker.amateur.saveChance : 0.25),
       kit: { jersey: '#16a34a', shade: '#14532d', trim: '#86efac', shorts: '#15803d', glove: '#facc15' }
     },
     club: {
-      name: 'CÂU LẠC BỘ',
-      mults: [1.3, 2.1, 3.5, 6.4, 12.6, 28.2, 71.2, 204.0, 662.0],
-      saveChance: 0.42,
+      name: (GCFG.striker && GCFG.striker.club && GCFG.striker.club.name) || 'CÂU LẠC BỘ',
+      mults: (GCFG.striker && GCFG.striker.club && Array.isArray(GCFG.striker.club.mults) ? GCFG.striker.club.mults : [1.3, 2.1, 3.5, 6.4, 12.6, 28.2, 71.2, 204.0, 662.0]),
+      saveChance: (GCFG.striker && GCFG.striker.club && typeof GCFG.striker.club.saveChance === 'number' ? GCFG.striker.club.saveChance : 0.34),
       kit: { jersey: '#f59e0b', shade: '#92400e', trim: '#fef08a', shorts: '#d97706', glove: '#fde047' }
     },
     premier: {
-      name: 'NGOẠI HẠNG',
-      mults: [1.7, 3.5, 7.6, 19.3, 55.5, 184.0, 725.0, 3700.0, 24200.0],
-      saveChance: 0.56,
+      name: (GCFG.striker && GCFG.striker.pro && GCFG.striker.pro.name) || 'NGOẠI HẠNG',
+      mults: (GCFG.striker && GCFG.striker.pro && Array.isArray(GCFG.striker.pro.mults) ? GCFG.striker.pro.mults : [1.7, 3.5, 7.6, 19.3, 55.5, 184.0, 725.0, 3700.0, 24200.0]),
+      saveChance: (GCFG.striker && GCFG.striker.pro && typeof GCFG.striker.pro.saveChance === 'number' ? GCFG.striker.pro.saveChance : 0.46),
       kit: { jersey: '#dc2626', shade: '#7f1d1d', trim: '#fca5a5', shorts: '#b91c1c', glove: '#fef08a' }
     }
   };
@@ -3873,23 +3900,22 @@
       userState.history = SYNC.getCrashHistory(crNow.roundId, 60);
       renderHistory();
 
-      // Tải tin nhắn chat gần nhất
+      // Tải tin nhắn chat gần nhất (tất cả tin từ Supabase là real player -> màu vàng)
       const crashMsgs = await SYNC.loadRecentChat('crash', 25);
       if (crashMsgs.length) {
         chatMessagesEl.innerHTML = '';
-        crashMsgs.forEach(m => appendChat(m.username, m.message, currentUsername && m.username.toLowerCase() === currentUsername));
+        crashMsgs.forEach(m => appendChat(m.username, m.message, true));
       }
       const txMsgs = await SYNC.loadRecentChat('taixiu', 25);
       if (txMsgs.length) {
         txChatMessagesEl.innerHTML = '';
-        txMsgs.forEach(m => txChatAppend(m.username, m.message, currentUsername && m.username.toLowerCase() === currentUsername));
+        txMsgs.forEach(m => txChatAppend(m.username, m.message, true));
       }
 
-      // Nhận tin nhắn chat realtime
+      // Nhận tin nhắn chat realtime (real player -> màu vàng)
       SYNC.subscribeChat(msg => {
-        const isMe = !!(currentUsername && msg.username && msg.username.toLowerCase() === currentUsername);
-        if (msg.room === 'crash') appendChat(msg.username, msg.message, isMe);
-        else if (msg.room === 'taixiu') txChatAppend(msg.username, msg.message, isMe);
+        if (msg.room === 'crash') appendChat(msg.username, msg.message, true);
+        else if (msg.room === 'taixiu') txChatAppend(msg.username, msg.message, true);
       });
 
       // Nhận cược Tài Xỉu thật từ người chơi khác
