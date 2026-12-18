@@ -89,6 +89,7 @@
   let currentUsername = getSessionUsername();
   let currentPasswordHash = getSessionHash();
   let cloudSaveTimer = null;
+  let cloudHydrated = !(SYNC.isConfigured && currentUsername && currentPasswordHash);
 
   function loadUserStateFor(username) {
     try {
@@ -154,7 +155,7 @@
           };
           saveAccounts(accounts);
         }
-        if (SYNC.isConfigured && currentPasswordHash) {
+        if (SYNC.isConfigured && currentPasswordHash && cloudHydrated) {
           clearTimeout(cloudSaveTimer);
           cloudSaveTimer = setTimeout(() => {
             SYNC.savePlayerState(currentUsername, currentPasswordHash, userState);
@@ -702,7 +703,7 @@
     userState.soundOn = nextData.soundOn;
     userState.musicOn = nextData.musicOn;
     userState.history = nextData.history;
-    syncBalanceAndStats();
+    syncBalanceAndStats(true);
     renderHistory();
   }
 
@@ -762,6 +763,7 @@
 
     currentUsername = key;
     currentPasswordHash = passwordHash;
+    cloudHydrated = true;
     setSessionUsername(key, passwordHash);
     applyLoadedState(freshData);
     regForm.reset();
@@ -808,6 +810,7 @@
 
     currentUsername = key;
     currentPasswordHash = passwordHash;
+    cloudHydrated = true;
     setSessionUsername(key, passwordHash);
     applyLoadedState(loadedData);
     loginForm.reset();
@@ -816,9 +819,11 @@
   });
 
   document.getElementById('btn-logout').addEventListener('click', () => {
-    saveState();
+    if (cloudHydrated) saveState();
+    clearTimeout(cloudSaveTimer);
     currentUsername = '';
     currentPasswordHash = '';
+    cloudHydrated = true;
     setSessionUsername('');
     applyLoadedState(loadUserStateFor(''));
     authModal.classList.add('hidden');
@@ -881,7 +886,7 @@
   }
 
   // ==================== UI SYNC ====================
-  function syncBalanceAndStats() {
+  function syncBalanceAndStats(skipSave = false) {
     const formatted = fmtNum(userState.balance);
     if (lobbyBalanceEl) lobbyBalanceEl.textContent = formatted;
     if (statBalanceEl) statBalanceEl.textContent = formatted;
@@ -906,7 +911,7 @@
     musicBtns.forEach(btn => {
       if (btn) btn.classList.toggle('is-off', !userState.musicOn);
     });
-    saveState();
+    if (!skipSave) saveState();
   }
 
   function renderHistory() {
@@ -1755,7 +1760,7 @@
     requestAnimationFrame(loop);
   }
 
-  syncBalanceAndStats();
+  syncBalanceAndStats(true);
   renderHistory();
 
   // ==================== DRAGGABLE FLOATING ICON & TÀI XỈU MINI GAME ====================
@@ -3835,14 +3840,18 @@
       if (currentUsername && currentPasswordHash) {
         const res = await SYNC.login(currentUsername, currentPasswordHash);
         if (res && res.ok) {
+          cloudHydrated = true;
+          clearTimeout(cloudSaveTimer);
           applyLoadedState({
             ...createDefaultUserData(),
             ...res.user,
             history: Array.isArray(res.user.history) && res.user.history.length ? res.user.history : userState.history
           });
         } else if (res && res.ok === false && res.error && !res.error.startsWith('Lỗi kết nối')) {
+          clearTimeout(cloudSaveTimer);
           currentUsername = '';
           currentPasswordHash = '';
+          cloudHydrated = true;
           setSessionUsername('');
           applyLoadedState(loadUserStateFor(''));
         }
