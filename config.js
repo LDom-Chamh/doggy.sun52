@@ -92,10 +92,10 @@ window.GAME_CONFIG = {
       'xỉu 9 cay thật sự',
       'tài 14 húp đậm luôn',
       'đm tay này xỉu rõ',
-      'ai đang dây đỏ cho bám càng với'
-	  'Húppppp'
-	  'Húppp'
-	  'Húp'
+      'ai đang dây đỏ cho bám càng với',
+	  'Húppppp',
+	  'Húppp',
+	  'Húp',
 	  
     ]
   }
