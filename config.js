@@ -93,9 +93,9 @@ window.GAME_CONFIG = {
       'tài 14 húp đậm luôn',
       'đm tay này xỉu rõ',
       'ai đang dây đỏ cho bám càng với'
-	    'Húppppp'
-	    'Húppp'
-	    'Húp'
+	  'Húppppp'
+	  'Húppp'
+	  'Húp'
 	  
     ]
   }
