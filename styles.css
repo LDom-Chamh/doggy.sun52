@@ -1617,8 +1617,9 @@ body {
   margin-right: 5px;
 }
 
-.chat-user.me {
-  color: #38bdf8;
+.chat-user.me,
+.chat-user.real {
+  color: #facc15;
 }
 
 .chat-form {
@@ -2396,11 +2397,17 @@ body {
 }
 
 .tx-dice-group {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
   justify-content: center;
-  gap: 4px;
+  justify-items: center;
+  align-items: center;
+  gap: 4px 6px;
   padding: 8px;
+}
+
+.tx-dice-group > :first-child {
+  grid-column: 1 / -1;
 }
 
 .tx-dice-group.rolling {
@@ -2747,8 +2754,9 @@ body {
   margin-right: 5px;
 }
 
-.tx-chat-user.me {
-  color: #38bdf8;
+.tx-chat-user.me,
+.tx-chat-user.real {
+  color: #facc15;
 }
 
 .tx-chat-form {
