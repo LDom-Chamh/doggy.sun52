@@ -15,7 +15,7 @@
 
   function createDefaultUserData() {
     return {
-      balance: 0,
+      balance: 10000,
       safeBalance: 0,
       phone: '',
       flappyBest: 0,
@@ -761,15 +761,34 @@
       saveAccounts(accounts);
     }
 
+    // Luôn đảm bảo tân thủ nhận đúng 10,000đ khởi tạo (tránh DB cũ default 10M)
+    freshData.balance = 10000;
+    freshData.safeBalance = 0;
+
     currentUsername = key;
     currentPasswordHash = passwordHash;
     cloudHydrated = true;
     setSessionUsername(key, passwordHash);
     applyLoadedState(freshData);
+    saveState(); // Ghi đè ngay 10,000đ lên Supabase nếu DB chưa cập nhật default
     regForm.reset();
     authModal.classList.add('hidden');
     playCashoutSound(500000);
-    showToast(`Chào mừng ${uname}! Số dư khởi tạo: 0đ.`, 'win');
+    showToast(`Chào mừng ${uname}! Đã cộng 10,000đ thưởng tân thủ.`, 'win');
+
+    const wbModal = document.getElementById('welcome-bonus-modal');
+    const wbUser = document.getElementById('welcome-bonus-user');
+    if (wbUser) wbUser.textContent = uname;
+    if (wbModal) wbModal.classList.remove('hidden');
+  });
+
+  const welcomeBonusModal = document.getElementById('welcome-bonus-modal');
+  document.getElementById('btn-close-welcome-bonus')?.addEventListener('click', () => {
+    welcomeBonusModal?.classList.add('hidden');
+    playTone(620, 0.06, 'triangle', 0.06);
+  });
+  welcomeBonusModal?.addEventListener('click', e => {
+    if (e.target === welcomeBonusModal) welcomeBonusModal.classList.add('hidden');
   });
 
   loginForm.addEventListener('submit', async e => {
@@ -895,6 +914,10 @@
     const sb2 = document.getElementById('striker-foot-balance');
     if (sb1) sb1.textContent = formatted;
     if (sb2) sb2.textContent = formatted;
+    const mbEl = document.getElementById('mines-balance');
+    const wbEl = document.getElementById('wheel-balance');
+    if (mbEl) mbEl.textContent = formatted;
+    if (wbEl) wbEl.textContent = formatted;
     if (statBetsEl) statBetsEl.textContent = fmtNum(userState.totalBets);
     if (statBestMultEl) statBestMultEl.textContent = userState.bestMult.toFixed(2) + 'x';
     if (statLastCrashEl) {
@@ -1139,21 +1162,43 @@
     chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
   }
 
-  [
-    ['Nhilop', 'Sẵn sàng cất cánh chưa ae'],
-    ['hoinnmed', 'Auto rút x2 cho chắc'],
-    ['Nvt329', 'Chúc ae bay cao nhé']
-  ].forEach(([u, t]) => appendChat(u, t, false));
+  function getBotMsgDeterministic(room, bucketIdx) {
+    if (SYNC && typeof SYNC.getBotMessageForBucket === 'function') {
+      return SYNC.getBotMessageForBucket(room, bucketIdx, GCFG_BOTS);
+    }
+    if (GCFG_BOTS.enabled === false) return null;
+    const msgs = room === 'crash' ? CRASH_BOT_LINES : TX_BOT_LINES;
+    const chance = room === 'crash'
+      ? (typeof GCFG_BOTS.crashChance === 'number' ? GCFG_BOTS.crashChance : 0.65)
+      : (typeof GCFG_BOTS.taixiuChance === 'number' ? GCFG_BOTS.taixiuChance : 0.65);
+    if (Math.random() >= chance) return null;
+    const name = BOT_NAME_POOL[Math.floor(Math.random() * BOT_NAME_POOL.length)];
+    return { name, text: msgs[Math.floor(Math.random() * msgs.length)], bucketIdx };
+  }
+
+  function getSyncedNowMs() {
+    return (SYNC && typeof SYNC.getServerNowMs === 'function') ? SYNC.getServerNowMs() : Date.now();
+  }
+
+  let lastCrashBotBucket = Math.floor(getSyncedNowMs() / BOT_INTERVAL_MS);
+  // Preload 6 nhịp gần nhất để PC & điện thoại vừa mở lên đã thấy cùng tin nhắn bot
+  for (let b = lastCrashBotBucket - 6; b <= lastCrashBotBucket; b++) {
+    const m = getBotMsgDeterministic('crash', b);
+    if (m) appendChat(m.name, m.text, false);
+  }
 
   setInterval(() => {
-    if (!gameScreen.classList.contains('active')) return;
-    if (GCFG_BOTS.enabled !== false && Math.random() < (typeof GCFG_BOTS.crashChance === 'number' ? GCFG_BOTS.crashChance : 0.45)) {
-      const name = BOT_NAME_POOL[Math.floor(Math.random() * BOT_NAME_POOL.length)];
-      appendChat(name, CRASH_BOT_LINES[Math.floor(Math.random() * CRASH_BOT_LINES.length)], false);
+    const bucket = Math.floor(getSyncedNowMs() / BOT_INTERVAL_MS);
+    if (bucket > lastCrashBotBucket) {
+      lastCrashBotBucket = bucket;
+      if (gameScreen.classList.contains('active')) {
+        const m = getBotMsgDeterministic('crash', bucket);
+        if (m) appendChat(m.name, m.text, false);
+      }
+      const baseOnline = 115 + Math.floor(Math.random() * 20);
+      onlineCountEl.textContent = String(baseOnline);
     }
-    const baseOnline = 115 + Math.floor(Math.random() * 20);
-    onlineCountEl.textContent = String(baseOnline);
-  }, BOT_INTERVAL_MS);
+  }, 500);
 
   chatFormEl.addEventListener('submit', e => {
     e.preventDefault();
@@ -2289,16 +2334,20 @@
     txChatMessagesEl.scrollTop = txChatMessagesEl.scrollHeight;
   }
 
-  [['Nvt329', 'phiên này theo tài hay xỉu ae'], ['Messi7', 'xỉu đi ae cầu đang bệt']].forEach(([u, t]) => txChatAppend(u, t, false));
+  let lastTxBotBucket = Math.floor(getSyncedNowMs() / BOT_INTERVAL_MS);
+  for (let b = lastTxBotBucket - 5; b <= lastTxBotBucket; b++) {
+    const m = getBotMsgDeterministic('taixiu', b);
+    if (m) txChatAppend(m.name, m.text, false);
+  }
   setInterval(() => {
-    if (!txPopup.classList.contains('active') && !document.body.classList.contains('tx-open')) {
+    const bucket = Math.floor(getSyncedNowMs() / BOT_INTERVAL_MS);
+    if (bucket > lastTxBotBucket) {
+      lastTxBotBucket = bucket;
       if (txPopup.classList.contains('hidden')) return;
+      const m = getBotMsgDeterministic('taixiu', bucket);
+      if (m) txChatAppend(m.name, m.text, false);
     }
-    if (GCFG_BOTS.enabled !== false && Math.random() < (typeof GCFG_BOTS.taixiuChance === 'number' ? GCFG_BOTS.taixiuChance : 0.45)) {
-      const name = BOT_NAME_POOL[Math.floor(Math.random() * BOT_NAME_POOL.length)];
-      txChatAppend(name, TX_BOT_LINES[Math.floor(Math.random() * TX_BOT_LINES.length)], false);
-    }
-  }, BOT_INTERVAL_MS);
+  }, 500);
   txChatFormEl.addEventListener('submit', e => {
     e.preventDefault();
     const txt = txChatInputEl.value.trim();
@@ -2369,11 +2418,11 @@
     }
   };
 
-  const STRIKER_BETS = [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000];
+  const STRIKER_BETS = [5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000];
 
   const striker = {
     mode: 'amateur',
-    betIdx: 2, // 50,000
+    betIdx: 3, // 50,000 (tối thiểu 5,000)
     bet: 50000,
     phase: 'idle', // idle | aiming | kicking | celebrating
     step: 0, // 0..9 goals scored
@@ -3151,6 +3200,8 @@
   function enterStrikerGame() {
     lobbyScreen.classList.remove('active');
     gameScreen.classList.remove('active');
+    document.getElementById('mines-screen')?.classList.remove('active');
+    document.getElementById('wheel-screen')?.classList.remove('active');
     strikerScreen.classList.add('active');
     striker.isActive = true;
     resizeStrikerCanvas();
@@ -3201,16 +3252,24 @@
     renderStrikerUI();
   });
 
-  document.querySelectorAll('.striker-chip').forEach(btn => {
+  document.querySelectorAll('.striker-chip[data-bet]').forEach(btn => {
     btn.addEventListener('click', () => {
       if (striker.phase !== 'idle') return;
-      const val = Number(btn.dataset.bet);
-      striker.bet = val;
-      const idx = STRIKER_BETS.indexOf(val);
+      const addVal = Number(btn.dataset.bet) || 0;
+      const nextBet = striker.bet + addVal;
+      striker.bet = userState.balance > 0 ? Math.min(nextBet, Math.max(STRIKER_BETS[0], userState.balance)) : nextBet;
+      const idx = STRIKER_BETS.indexOf(striker.bet);
       if (idx !== -1) striker.betIdx = idx;
       playTone(520, 0.04, 'sine', 0.05);
       renderStrikerUI();
     });
+  });
+  document.getElementById('striker-bet-reset')?.addEventListener('click', () => {
+    if (striker.phase !== 'idle') return;
+    striker.betIdx = 0;
+    striker.bet = STRIKER_BETS[0];
+    playTone(380, 0.04, 'sine', 0.04);
+    renderStrikerUI();
   });
 
   document.getElementById('striker-play-btn').addEventListener('click', startStrikerRound);
@@ -3617,6 +3676,8 @@
     lobbyScreen.classList.remove('active');
     gameScreen.classList.remove('active');
     strikerScreen.classList.remove('active');
+    document.getElementById('mines-screen')?.classList.remove('active');
+    document.getElementById('wheel-screen')?.classList.remove('active');
     flappyScreen.classList.add('active');
     flappy.active = true;
     flappy.sessionEarned = 0;
@@ -3927,6 +3988,759 @@
       });
     })();
   }
+
+  // ==================== GAME: DÒ MÌN 4×4 (MINES) ====================
+  const minesScreen = document.getElementById('mines-screen');
+  if (minesScreen) {
+    const MCFG = (window.GAME_CONFIG && window.GAME_CONFIG.mines) || {};
+    const MINES_GRID_SIZE = Number(MCFG.gridSize) === 16 ? 16 : 16;
+    const MINES_HOUSE_EDGE = typeof MCFG.houseEdge === 'number' ? MCFG.houseEdge : 0.96;
+    const MINES_MIN_BET = typeof MCFG.minBet === 'number' ? MCFG.minBet : 5000;
+    const MINES_PRESETS = Array.isArray(MCFG.presets) && MCFG.presets.length
+      ? MCFG.presets
+      : [
+          { id: 'easy', name: 'DỄ (3 MÌN)', mines: 3 },
+          { id: 'medium', name: 'VỪA (5 MÌN)', mines: 5 },
+          { id: 'hard', name: 'KHÓ (7 MÌN)', mines: 7 },
+          { id: 'expert', name: 'SIÊU KHÓ (10 MÌN)', mines: 10 }
+        ];
+    const MINES_BETS = [5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000];
+
+    const minesGridEl = document.getElementById('mines-grid');
+    const minesPresetsEl = document.getElementById('mines-presets');
+    const minesCountValEl = document.getElementById('mines-count-val');
+    const minesGoldValEl = document.getElementById('mines-gold-val');
+    const minesBetInputEl = document.getElementById('mines-bet-input');
+    const minesOpenedEl = document.getElementById('mines-opened-stat');
+    const minesMultEl = document.getElementById('mines-mult-stat');
+    const minesNextEl = document.getElementById('mines-next-stat');
+    const minesActionBtn = document.getElementById('mines-action-btn');
+    const minesLadderEl = document.getElementById('mines-ladder-rows');
+    const GOLD_ICON_SVG = '<svg class="mine-gold-icon" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#df9b00"/><polygon points="36,28 64,28 70,48 30,48" fill="#ffffff"/><polygon points="22,53 45,53 50,73 16,73" fill="#ffffff"/><polygon points="55,53 78,53 84,73 50,73" fill="#ffffff"/></svg>';
+    const minesToastEl = document.getElementById('mines-toast');
+    const minesBannerEl = document.getElementById('mines-result-banner');
+    const minesBannerTitleEl = document.getElementById('mines-banner-title');
+    const minesBannerSubEl = document.getElementById('mines-banner-sub');
+
+    const mines = {
+      active: false,
+      mineCount: Math.max(1, Math.min(MINES_GRID_SIZE - 1, Number(MCFG.defaultMines) || 5)),
+      bet: Math.max(MINES_MIN_BET, 10000),
+      bombs: new Set(),
+      revealed: new Set(),
+      roundOver: false,
+      toastTimer: 0,
+      bannerTimer: 0
+    };
+
+    function calcMinesMult(safeRevealed, mineCount) {
+      if (safeRevealed <= 0) return 1.0;
+      let p = 1.0;
+      for (let i = 0; i < safeRevealed; i++) {
+        p *= (MINES_GRID_SIZE - i) / (MINES_GRID_SIZE - mineCount - i);
+      }
+      return Math.max(1.01, Math.floor(p * MINES_HOUSE_EDGE * 100) / 100);
+    }
+
+    function showMinesToast(msg, type = '') {
+      minesToastEl.textContent = msg;
+      minesToastEl.className = `mini-toast ${type}`;
+      minesToastEl.classList.remove('hidden');
+      clearTimeout(mines.toastTimer);
+      mines.toastTimer = setTimeout(() => minesToastEl.classList.add('hidden'), 2400);
+    }
+
+    function showMinesBanner(title, sub, kind = 'win') {
+      minesBannerTitleEl.textContent = title;
+      minesBannerSubEl.textContent = sub;
+      minesBannerEl.className = `mini-result-banner ${kind}`;
+      minesBannerEl.classList.remove('hidden');
+      clearTimeout(mines.bannerTimer);
+      mines.bannerTimer = setTimeout(() => minesBannerEl.classList.add('hidden'), 2400);
+    }
+
+    function renderMinesPresets() {
+      minesPresetsEl.innerHTML = '';
+      MINES_PRESETS.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mines-preset-btn' + (mines.mineCount === p.mines ? ' active' : '');
+        btn.textContent = p.name;
+        btn.disabled = mines.active;
+        btn.addEventListener('click', () => {
+          if (mines.active) return;
+          mines.mineCount = p.mines;
+          playTone(540, 0.04, 'triangle', 0.05);
+          renderMinesUI();
+        });
+        minesPresetsEl.appendChild(btn);
+      });
+    }
+
+    function renderMinesLadder() {
+      if (!minesLadderEl) return;
+      const safeTotal = MINES_GRID_SIZE - mines.mineCount;
+      minesLadderEl.innerHTML = '';
+      const safeFound = (mines.active || mines.roundOver)
+        ? Array.from(mines.revealed).filter(idx => !mines.bombs.has(idx)).length
+        : 0;
+      for (let k = safeTotal; k >= 1; k--) {
+        const row = document.createElement('div');
+        const classes = ['ladder-row'];
+        if (k === safeTotal) classes.push('is-jackpot');
+        if (k < safeFound) classes.push('is-cleared');
+        else if (k === safeFound && safeFound > 0) classes.push('is-current');
+        row.className = classes.join(' ');
+        const payout = Math.round(mines.bet * calcMinesMult(k, mines.mineCount));
+        row.innerHTML = `<span class="step">${k}</span><span class="val">${fmtNum(payout)}</span>`;
+        minesLadderEl.appendChild(row);
+      }
+    }
+
+    function renderMinesBoard() {
+      minesGridEl.innerHTML = '';
+      for (let i = 0; i < MINES_GRID_SIZE; i++) {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'mine-tile';
+        const isRev = mines.revealed.has(i);
+        const isBomb = mines.bombs.has(i);
+
+        if (isRev && !isBomb) {
+          tile.classList.add('revealed', 'safe');
+          tile.innerHTML = GOLD_ICON_SVG;
+          tile.disabled = true;
+        } else if (isRev && isBomb) {
+          tile.classList.add('revealed', 'bomb');
+          tile.innerHTML = '<span>💣</span><span class="tile-sub">MÌN</span>';
+          tile.disabled = true;
+        } else if (mines.roundOver) {
+          tile.classList.add('peek');
+          tile.innerHTML = isBomb ? '<span>💣</span>' : GOLD_ICON_SVG;
+          tile.disabled = true;
+        } else {
+          tile.innerHTML = '<span>?</span>';
+          tile.disabled = !mines.active;
+          tile.addEventListener('click', () => handleMinesPick(i));
+        }
+        minesGridEl.appendChild(tile);
+      }
+    }
+
+    function renderMinesUI() {
+      const safeTotal = MINES_GRID_SIZE - mines.mineCount;
+      const safeFound = Array.from(mines.revealed).filter(idx => !mines.bombs.has(idx)).length;
+      const curMult = calcMinesMult(safeFound, mines.mineCount);
+      const nextMult = safeFound < safeTotal ? calcMinesMult(safeFound + 1, mines.mineCount) : curMult;
+
+      minesCountValEl.textContent = String(mines.mineCount);
+      minesGoldValEl.textContent = String(safeTotal);
+      minesOpenedEl.textContent = `${safeFound} / ${safeTotal}`;
+      minesMultEl.textContent = `${curMult.toFixed(2)}x`;
+      minesNextEl.textContent = safeFound < safeTotal ? `${nextMult.toFixed(2)}x` : 'MAX';
+
+      if (document.activeElement !== minesBetInputEl) {
+        minesBetInputEl.value = fmtNum(mines.bet);
+      }
+
+      document.getElementById('mines-count-minus').disabled = mines.active || mines.mineCount <= 1;
+      document.getElementById('mines-count-plus').disabled = mines.active || mines.mineCount >= MINES_GRID_SIZE - 1;
+      document.getElementById('mines-bet-minus').disabled = mines.active;
+      document.getElementById('mines-bet-plus').disabled = mines.active;
+      minesBetInputEl.disabled = mines.active;
+      document.querySelectorAll('.mines-chip').forEach(btn => {
+        btn.disabled = mines.active;
+        const b = Number(btn.dataset.bet);
+        btn.classList.toggle('active', b === mines.bet);
+      });
+
+      if (mines.active) {
+        if (safeFound > 0) {
+          const payout = Math.round(mines.bet * curMult);
+          minesActionBtn.className = 'mines-action-btn cashout';
+          minesActionBtn.textContent = `RÚT ${fmtNum(payout)}đ (${curMult.toFixed(2)}x)`;
+          minesActionBtn.disabled = false;
+        } else {
+          minesActionBtn.className = 'mines-action-btn cashout';
+          minesActionBtn.textContent = 'CHỌN 1 Ô ĐỂ ĐÀO...';
+          minesActionBtn.disabled = true;
+        }
+      } else {
+        minesActionBtn.className = 'mines-action-btn start';
+        minesActionBtn.textContent = `BẮT ĐẦU ĐÀO • ${fmtNum(mines.bet)}đ`;
+        minesActionBtn.disabled = false;
+      }
+
+      renderMinesPresets();
+      renderMinesLadder();
+      renderMinesBoard();
+    }
+
+    function startMinesRound() {
+      const parsed = parseBetInput(minesBetInputEl.value);
+      if (parsed >= MINES_MIN_BET) mines.bet = parsed;
+      if (mines.bet < MINES_MIN_BET) {
+        return showMinesToast(`Mức cược tối thiểu là ${fmtNum(MINES_MIN_BET)}đ!`, 'error');
+      }
+      if (userState.balance < mines.bet) {
+        return showMinesToast('Số dư không đủ để cược!', 'error');
+      }
+      userState.balance -= mines.bet;
+      userState.totalBets += 1;
+      syncBalanceAndStats();
+
+      mines.bombs = new Set();
+      while (mines.bombs.size < mines.mineCount) {
+        mines.bombs.add(Math.floor(Math.random() * MINES_GRID_SIZE));
+      }
+      mines.revealed = new Set();
+      mines.active = true;
+      mines.roundOver = false;
+      minesBannerEl.classList.add('hidden');
+      playTone(480, 0.08, 'triangle', 0.08);
+      renderMinesUI();
+    }
+
+    function cashoutMines() {
+      if (!mines.active) return;
+      const safeFound = Array.from(mines.revealed).filter(idx => !mines.bombs.has(idx)).length;
+      if (safeFound < 1) return;
+      const mult = calcMinesMult(safeFound, mines.mineCount);
+      const payout = Math.round(mines.bet * mult);
+      userState.balance += payout;
+      if (mult > userState.bestMult) userState.bestMult = mult;
+      mines.active = false;
+      mines.roundOver = true;
+      syncBalanceAndStats();
+      playCashoutSound(payout);
+      showMinesBanner(`+${fmtNum(payout)}đ`, `Rút thành công • ${mult.toFixed(2)}x`, 'win');
+      showMinesToast(`Húp ${fmtNum(payout)}đ!`, 'win');
+      renderMinesUI();
+    }
+
+    function handleMinesPick(idx) {
+      if (!mines.active || mines.revealed.has(idx)) return;
+      mines.revealed.add(idx);
+
+      if (mines.bombs.has(idx)) {
+        mines.active = false;
+        mines.roundOver = true;
+        playTone(130, 0.32, 'sawtooth', 0.14);
+        showMinesBanner('NỔ MÌN!', `Mất ${fmtNum(mines.bet)}đ`, 'loss');
+        showMinesToast('Đào trúng mìn rồi! Thử lại tay sau nhé.', 'error');
+        renderMinesUI();
+        return;
+      }
+
+      const safeTotal = MINES_GRID_SIZE - mines.mineCount;
+      const safeFound = Array.from(mines.revealed).filter(i => !mines.bombs.has(i)).length;
+      playTone(520 + safeFound * 55, 0.09, 'triangle', 0.08);
+
+      if (safeFound >= safeTotal) {
+        cashoutMines();
+        return;
+      }
+      renderMinesUI();
+    }
+
+    function enterMinesGame() {
+      lobbyScreen.classList.remove('active');
+      gameScreen.classList.remove('active');
+      strikerScreen.classList.remove('active');
+      flappyScreen.classList.remove('active');
+      document.getElementById('wheel-screen')?.classList.remove('active');
+      minesScreen.classList.add('active');
+      syncBalanceAndStats(true);
+      renderMinesUI();
+    }
+
+    function exitMinesGame() {
+      minesScreen.classList.remove('active');
+      lobbyScreen.classList.add('active');
+      syncBalanceAndStats(true);
+    }
+
+    document.getElementById('card-mines')?.addEventListener('click', enterMinesGame);
+    document.getElementById('btn-mines-back')?.addEventListener('click', exitMinesGame);
+    minesActionBtn.addEventListener('click', () => {
+      if (mines.active) cashoutMines();
+      else startMinesRound();
+    });
+    document.getElementById('mines-count-minus').addEventListener('click', () => {
+      if (mines.active || mines.mineCount <= 1) return;
+      mines.mineCount -= 1;
+      renderMinesUI();
+    });
+    document.getElementById('mines-count-plus').addEventListener('click', () => {
+      if (mines.active || mines.mineCount >= MINES_GRID_SIZE - 1) return;
+      mines.mineCount += 1;
+      renderMinesUI();
+    });
+    document.getElementById('mines-bet-minus').addEventListener('click', () => {
+      if (mines.active) return;
+      const prev = MINES_BETS.slice().reverse().find(v => v < mines.bet);
+      mines.bet = prev || MINES_MIN_BET;
+      renderMinesUI();
+    });
+    document.getElementById('mines-bet-plus').addEventListener('click', () => {
+      if (mines.active) return;
+      const next = MINES_BETS.find(v => v > mines.bet);
+      mines.bet = next || MINES_BETS[MINES_BETS.length - 1];
+      renderMinesUI();
+    });
+    minesBetInputEl.addEventListener('input', () => {
+      const val = parseBetInput(minesBetInputEl.value);
+      minesBetInputEl.value = val ? fmtNum(val) : '';
+      if (val >= MINES_MIN_BET) mines.bet = val;
+    });
+    minesBetInputEl.addEventListener('blur', () => {
+      const val = parseBetInput(minesBetInputEl.value);
+      mines.bet = Math.max(MINES_MIN_BET, val || MINES_MIN_BET);
+      renderMinesUI();
+    });
+    document.querySelectorAll('.mines-chip[data-bet]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (mines.active) return;
+        const addVal = Number(btn.dataset.bet) || 0;
+        const nextBet = mines.bet + addVal;
+        mines.bet = userState.balance > 0 ? Math.min(nextBet, Math.max(MINES_MIN_BET, userState.balance)) : nextBet;
+        playTone(500, 0.04, 'sine', 0.04);
+        renderMinesUI();
+      });
+    });
+    document.getElementById('mines-bet-reset')?.addEventListener('click', () => {
+      if (mines.active) return;
+      mines.bet = MINES_MIN_BET;
+      playTone(380, 0.04, 'sine', 0.04);
+      renderMinesUI();
+    });
+    document.getElementById('mines-bet-allin')?.addEventListener('click', () => {
+      if (mines.active) return;
+      if (userState.balance < MINES_MIN_BET) {
+        return showMinesToast(`Số dư dưới ${fmtNum(MINES_MIN_BET)}đ không thể ALL-IN!`, 'error');
+      }
+      mines.bet = userState.balance;
+      renderMinesUI();
+    });
+
+    const lobbyMinesOnlineEl = document.getElementById('lobby-mines-online');
+    const lobbyMinesPoolEl = document.getElementById('lobby-mines-pool');
+    setInterval(() => {
+      if (lobbyMinesOnlineEl) lobbyMinesOnlineEl.textContent = String(165 + Math.floor(Math.random() * 48));
+      if (lobbyMinesPoolEl) lobbyMinesPoolEl.textContent = fmtNum(52000000 + Math.floor(Math.random() * 9500000));
+    }, 3400);
+
+    renderMinesUI();
+  }
+
+  // ==================== GAME: VÒNG QUAY MAY MẮN (LUCKY WHEEL) ====================
+  const wheelScreen = document.getElementById('wheel-screen');
+  if (wheelScreen) {
+    const WCFG = (window.GAME_CONFIG && window.GAME_CONFIG.wheel) || {};
+    const WHEEL_MIN_BET = typeof WCFG.minBet === 'number' ? WCFG.minBet : 5000;
+    const WHEEL_SEGMENTS = Array.isArray(WCFG.segments) && WCFG.segments.length >= 4
+      ? WCFG.segments
+      : [
+          { label: 'x0', mult: 0, weight: 22, color: '#27272a', textColor: '#a1a1aa' },
+          { label: 'x1.2', mult: 1.2, weight: 20, color: '#0f766e', textColor: '#f0fdfa' },
+          { label: 'x0.5', mult: 0.5, weight: 16, color: '#334155', textColor: '#e2e8f0' },
+          { label: 'x2', mult: 2, weight: 13, color: '#b45309', textColor: '#fef3c7' },
+          { label: 'x0', mult: 0, weight: 20, color: '#1f2937', textColor: '#9ca3af' },
+          { label: 'x1.5', mult: 1.5, weight: 16, color: '#15803d', textColor: '#dcfce7' },
+          { label: 'x3', mult: 3, weight: 7, color: '#7c2d12', textColor: '#ffedd5' },
+          { label: 'x0.5', mult: 0.5, weight: 15, color: '#334155', textColor: '#e2e8f0' },
+          { label: 'x5', mult: 5, weight: 3.5, color: '#6d28d9', textColor: '#f5f3ff' },
+          { label: 'x1.2', mult: 1.2, weight: 19, color: '#0e7490', textColor: '#ecfeff' },
+          { label: 'x0', mult: 0, weight: 20, color: '#27272a', textColor: '#a1a1aa' },
+          { label: 'x10', mult: 10, weight: 1.2, color: '#d97706', textColor: '#fef9c3' }
+        ];
+    const WHEEL_BETS = [5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000];
+
+    const wheelCanvas = document.getElementById('wheel-canvas');
+    const wCtx = wheelCanvas.getContext('2d');
+    const wheelBetInputEl = document.getElementById('wheel-bet-input');
+    const wheelSpinBtn = document.getElementById('wheel-spin-btn');
+    const wheelCenterBtn = document.getElementById('wheel-center-btn');
+    const wheelHistoryEl = document.getElementById('wheel-history-strip');
+    const wheelLegendEl = document.getElementById('wheel-legend');
+    const wheelToastEl = document.getElementById('wheel-toast');
+    const wheelBannerEl = document.getElementById('wheel-result-banner');
+    const wheelBannerTitleEl = document.getElementById('wheel-banner-title');
+    const wheelBannerSubEl = document.getElementById('wheel-banner-sub');
+
+    const wheel = {
+      bet: Math.max(WHEEL_MIN_BET, 10000),
+      angle: 0,
+      spinning: false,
+      history: [],
+      lastTickIdx: -1,
+      toastTimer: 0,
+      bannerTimer: 0
+    };
+
+    function showWheelToast(msg, type = '') {
+      wheelToastEl.textContent = msg;
+      wheelToastEl.className = `mini-toast ${type}`;
+      wheelToastEl.classList.remove('hidden');
+      clearTimeout(wheel.toastTimer);
+      wheel.toastTimer = setTimeout(() => wheelToastEl.classList.add('hidden'), 2400);
+    }
+
+    function showWheelBanner(title, sub, kind = 'win') {
+      wheelBannerTitleEl.textContent = title;
+      wheelBannerSubEl.textContent = sub;
+      wheelBannerEl.className = `mini-result-banner ${kind}`;
+      wheelBannerEl.classList.remove('hidden');
+      clearTimeout(wheel.bannerTimer);
+      wheel.bannerTimer = setTimeout(() => wheelBannerEl.classList.add('hidden'), 2300);
+    }
+
+    function drawWheel() {
+      const size = wheelCanvas.width;
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = size / 2 - 14;
+      const n = WHEEL_SEGMENTS.length;
+      const slice = (Math.PI * 2) / n;
+
+      wCtx.clearRect(0, 0, size, size);
+
+      // Outer gold rim
+      wCtx.beginPath();
+      wCtx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+      wCtx.fillStyle = '#78350f';
+      wCtx.fill();
+      wCtx.lineWidth = 4;
+      wCtx.strokeStyle = '#facc15';
+      wCtx.stroke();
+
+      // Segments
+      for (let i = 0; i < n; i++) {
+        const seg = WHEEL_SEGMENTS[i];
+        const start = wheel.angle + i * slice - Math.PI / 2;
+        const end = start + slice;
+
+        wCtx.beginPath();
+        wCtx.moveTo(cx, cy);
+        wCtx.arc(cx, cy, r, start, end);
+        wCtx.closePath();
+        wCtx.fillStyle = seg.color || '#334155';
+        wCtx.fill();
+        wCtx.lineWidth = 2;
+        wCtx.strokeStyle = 'rgba(255,255,255,0.22)';
+        wCtx.stroke();
+
+        // Label
+        wCtx.save();
+        wCtx.translate(cx, cy);
+        wCtx.rotate(start + slice / 2);
+        wCtx.textAlign = 'right';
+        wCtx.textBaseline = 'middle';
+        wCtx.fillStyle = seg.textColor || '#fff';
+        wCtx.font = '900 22px system-ui, -apple-system, sans-serif';
+        wCtx.fillText(seg.label, r - 22, 0);
+        wCtx.restore();
+      }
+
+      // Rim lights
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const lx = cx + Math.cos(a) * (r + 5);
+        const ly = cy + Math.sin(a) * (r + 5);
+        wCtx.beginPath();
+        wCtx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+        wCtx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f59e0b';
+        wCtx.fill();
+      }
+    }
+
+    function renderWheelLegend() {
+      const seen = new Map();
+      WHEEL_SEGMENTS.forEach(seg => {
+        if (!seen.has(seg.label)) seen.set(seg.label, seg);
+      });
+      wheelLegendEl.innerHTML = '';
+      Array.from(seen.values())
+        .sort((a, b) => a.mult - b.mult)
+        .forEach(seg => {
+          const item = document.createElement('div');
+          item.className = 'wheel-legend-item';
+          item.style.background = seg.color;
+          item.style.color = seg.textColor || '#fff';
+          item.textContent = seg.label;
+          wheelLegendEl.appendChild(item);
+        });
+    }
+
+    function renderWheelHistory() {
+      wheelHistoryEl.innerHTML = '';
+      wheel.history.slice(0, 12).forEach(mult => {
+        const pill = document.createElement('span');
+        const cls = mult <= 0 ? 'zero' : (mult >= 3 ? 'big' : 'win');
+        pill.className = `wheel-hist-pill ${cls}`;
+        pill.textContent = `x${mult}`;
+        wheelHistoryEl.appendChild(pill);
+      });
+    }
+
+    function renderWheelUI() {
+      if (document.activeElement !== wheelBetInputEl) {
+        wheelBetInputEl.value = fmtNum(wheel.bet);
+      }
+      wheelSpinBtn.disabled = wheel.spinning;
+      wheelCenterBtn.disabled = wheel.spinning;
+      wheelBetInputEl.disabled = wheel.spinning;
+      wheelSpinBtn.textContent = wheel.spinning ? 'ĐANG QUAY...' : `QUAY NGAY • ${fmtNum(wheel.bet)}đ`;
+      document.querySelectorAll('.wheel-chip').forEach(btn => {
+        btn.disabled = wheel.spinning;
+        btn.classList.toggle('active', Number(btn.dataset.bet) === wheel.bet);
+      });
+      renderWheelHistory();
+      drawWheel();
+    }
+
+    function pickWheelWinnerIdx() {
+      const total = WHEEL_SEGMENTS.reduce((acc, s) => acc + Math.max(0, Number(s.weight) || 0), 0);
+      let r = Math.random() * total;
+      for (let i = 0; i < WHEEL_SEGMENTS.length; i++) {
+        r -= Math.max(0, Number(WHEEL_SEGMENTS[i].weight) || 0);
+        if (r <= 0) return i;
+      }
+      return 0;
+    }
+
+    function spinWheel(spinDir = 1, speedBoost = 0) {
+      if (wheel.spinning) return;
+      const parsed = parseBetInput(wheelBetInputEl.value);
+      if (parsed >= WHEEL_MIN_BET) wheel.bet = parsed;
+      if (wheel.bet < WHEEL_MIN_BET) {
+        return showWheelToast(`Mức cược tối thiểu là ${fmtNum(WHEEL_MIN_BET)}đ!`, 'error');
+      }
+      if (userState.balance < wheel.bet) {
+        return showWheelToast('Số dư không đủ để quay!', 'error');
+      }
+
+      userState.balance -= wheel.bet;
+      userState.totalBets += 1;
+      syncBalanceAndStats();
+
+      const winnerIdx = pickWheelWinnerIdx();
+      const seg = WHEEL_SEGMENTS[winnerIdx];
+      const n = WHEEL_SEGMENTS.length;
+      const slice = (Math.PI * 2) / n;
+      // Target angle so center of winnerIdx lands at pointer (-PI/2)
+      const jitter = (Math.random() - 0.5) * slice * 0.65;
+      const targetMod = (-(winnerIdx + 0.5) * slice + jitter) % (Math.PI * 2);
+      const startAngle = wheel.angle;
+      const curMod = startAngle % (Math.PI * 2);
+      const dir = spinDir < 0 ? -1 : 1;
+      let deltaMod = (targetMod - curMod) % (Math.PI * 2);
+      if (dir > 0 && deltaMod < 0) deltaMod += Math.PI * 2;
+      if (dir < 0 && deltaMod > 0) deltaMod -= Math.PI * 2;
+      const extraTurns = 5 + Math.min(4, Math.floor(speedBoost * 2.5)) + Math.floor(Math.random() * 2);
+      const endAngle = startAngle + dir * (extraTurns * Math.PI * 2) + deltaMod;
+      const duration = Math.min(5400, 4000 + Math.round(speedBoost * 450));
+      const t0 = performance.now();
+
+      wheel.spinning = true;
+      wheel.lastTickIdx = -1;
+      wheelBannerEl.classList.add('hidden');
+      renderWheelUI();
+
+      function step(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const eased = 1 - Math.pow(1 - p, 3.2);
+        wheel.angle = startAngle + (endAngle - startAngle) * eased;
+        drawWheel();
+
+        // Tick sound when crossing segments
+        const norm = ((-wheel.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const idx = Math.floor(norm / slice) % n;
+        if (idx !== wheel.lastTickIdx) {
+          wheel.lastTickIdx = idx;
+          playTone(720 - p * 220, 0.025, 'triangle', 0.035);
+        }
+
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else {
+          wheel.spinning = false;
+          wheel.history.unshift(seg.mult);
+          const payout = Math.round(wheel.bet * seg.mult);
+          if (payout > 0) {
+            userState.balance += payout;
+            if (seg.mult > userState.bestMult) userState.bestMult = seg.mult;
+            syncBalanceAndStats();
+            playCashoutSound(payout);
+            showWheelBanner(`+${fmtNum(payout)}đ`, `Trúng ô ${seg.label}!`, 'win');
+            showWheelToast(`Trúng ${seg.label}! Cộng ${fmtNum(payout)}đ`, 'win');
+          } else {
+            syncBalanceAndStats();
+            playTone(170, 0.24, 'sawtooth', 0.1);
+            showWheelBanner('x0', `Chúc may mắn tay sau!`, 'loss');
+            showWheelToast('Ô x0 rồi, thử quay lại nhé!', 'error');
+          }
+          renderWheelUI();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function enterWheelGame() {
+      lobbyScreen.classList.remove('active');
+      gameScreen.classList.remove('active');
+      strikerScreen.classList.remove('active');
+      flappyScreen.classList.remove('active');
+      document.getElementById('mines-screen')?.classList.remove('active');
+      wheelScreen.classList.add('active');
+      syncBalanceAndStats(true);
+      renderWheelUI();
+    }
+
+    function exitWheelGame() {
+      if (wheel.spinning) return;
+      wheelScreen.classList.remove('active');
+      lobbyScreen.classList.add('active');
+      syncBalanceAndStats(true);
+    }
+
+    document.getElementById('card-wheel')?.addEventListener('click', enterWheelGame);
+    document.getElementById('btn-wheel-back')?.addEventListener('click', exitWheelGame);
+    wheelSpinBtn.addEventListener('click', () => spinWheel(1, 0));
+    wheelCenterBtn.addEventListener('click', () => spinWheel(1, 0));
+    document.getElementById('wheel-bet-minus').addEventListener('click', () => {
+      if (wheel.spinning) return;
+      const prev = WHEEL_BETS.slice().reverse().find(v => v < wheel.bet);
+      wheel.bet = prev || WHEEL_MIN_BET;
+      renderWheelUI();
+    });
+    document.getElementById('wheel-bet-plus').addEventListener('click', () => {
+      if (wheel.spinning) return;
+      const next = WHEEL_BETS.find(v => v > wheel.bet);
+      wheel.bet = next || WHEEL_BETS[WHEEL_BETS.length - 1];
+      renderWheelUI();
+    });
+    wheelBetInputEl.addEventListener('input', () => {
+      const val = parseBetInput(wheelBetInputEl.value);
+      wheelBetInputEl.value = val ? fmtNum(val) : '';
+      if (val >= WHEEL_MIN_BET) wheel.bet = val;
+    });
+    wheelBetInputEl.addEventListener('blur', () => {
+      const val = parseBetInput(wheelBetInputEl.value);
+      wheel.bet = Math.max(WHEEL_MIN_BET, val || WHEEL_MIN_BET);
+      renderWheelUI();
+    });
+    document.querySelectorAll('.wheel-chip[data-bet]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (wheel.spinning) return;
+        const addVal = Number(btn.dataset.bet) || 0;
+        const nextBet = wheel.bet + addVal;
+        wheel.bet = userState.balance > 0 ? Math.min(nextBet, Math.max(WHEEL_MIN_BET, userState.balance)) : nextBet;
+        playTone(500, 0.04, 'sine', 0.04);
+        renderWheelUI();
+      });
+    });
+    document.getElementById('wheel-bet-reset')?.addEventListener('click', () => {
+      if (wheel.spinning) return;
+      wheel.bet = WHEEL_MIN_BET;
+      playTone(380, 0.04, 'sine', 0.04);
+      renderWheelUI();
+    });
+
+    // Kéo bánh xe bằng tay / chuột để quay (drag-to-spin)
+    let wDragActive = false;
+    let wLastPointerAngle = 0;
+    let wSamples = [];
+
+    function getCanvasPointerAngle(ev) {
+      const rect = wheelCanvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(ev.clientY - cy, ev.clientX - cx);
+    }
+
+    function unwrapAngleDelta(curr, prev) {
+      let d = curr - prev;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    }
+
+    wheelCanvas.addEventListener('pointerdown', ev => {
+      if (wheel.spinning) return;
+      wDragActive = true;
+      wLastPointerAngle = getCanvasPointerAngle(ev);
+      wSamples = [{ t: performance.now(), d: 0 }];
+      wheelCanvas.classList.add('dragging');
+      wheelCanvas.setPointerCapture?.(ev.pointerId);
+      wheelBannerEl.classList.add('hidden');
+    });
+
+    wheelCanvas.addEventListener('pointermove', ev => {
+      if (!wDragActive || wheel.spinning) return;
+      const a = getCanvasPointerAngle(ev);
+      const d = unwrapAngleDelta(a, wLastPointerAngle);
+      wLastPointerAngle = a;
+      wheel.angle += d;
+      drawWheel();
+
+      const now = performance.now();
+      wSamples.push({ t: now, d });
+      while (wSamples.length > 1 && now - wSamples[0].t > 120) wSamples.shift();
+
+      const slice = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+      const norm = ((-wheel.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const idx = Math.floor(norm / slice) % WHEEL_SEGMENTS.length;
+      if (idx !== wheel.lastTickIdx) {
+        wheel.lastTickIdx = idx;
+        playTone(680, 0.02, 'triangle', 0.03);
+      }
+    });
+
+    function endWheelDrag(ev) {
+      if (!wDragActive) return;
+      wDragActive = false;
+      wheelCanvas.classList.remove('dragging');
+      wheelCanvas.releasePointerCapture?.(ev.pointerId);
+
+      const now = performance.now();
+      const recent = wSamples.filter(s => now - s.t <= 140);
+      let totalD = 0;
+      let dt = 16;
+      if (recent.length >= 2) {
+        totalD = recent.reduce((acc, s) => acc + s.d, 0);
+        dt = Math.max(16, recent[recent.length - 1].t - recent[0].t);
+      }
+      const velocity = totalD / dt; // rad / ms
+      if (Math.abs(velocity) >= 0.0022 && Math.abs(totalD) >= 0.14) {
+        const dir = velocity >= 0 ? 1 : -1;
+        const boost = Math.min(2.5, Math.abs(velocity) / 0.008);
+        spinWheel(dir, boost);
+      }
+    }
+
+    wheelCanvas.addEventListener('pointerup', endWheelDrag);
+    wheelCanvas.addEventListener('pointercancel', endWheelDrag);
+    document.getElementById('wheel-bet-allin')?.addEventListener('click', () => {
+      if (wheel.spinning) return;
+      if (userState.balance < WHEEL_MIN_BET) {
+        return showWheelToast(`Số dư dưới ${fmtNum(WHEEL_MIN_BET)}đ không thể ALL-IN!`, 'error');
+      }
+      wheel.bet = userState.balance;
+      renderWheelUI();
+    });
+
+    const lobbyWheelOnlineEl = document.getElementById('lobby-wheel-online');
+    const lobbyWheelPoolEl = document.getElementById('lobby-wheel-pool');
+    setInterval(() => {
+      if (lobbyWheelOnlineEl) lobbyWheelOnlineEl.textContent = String(195 + Math.floor(Math.random() * 52));
+      if (lobbyWheelPoolEl) lobbyWheelPoolEl.textContent = fmtNum(84000000 + Math.floor(Math.random() * 9500000));
+    }, 3600);
+
+    renderWheelLegend();
+    renderWheelUI();
+  }
+
 })();
 
 // ==================== DRAG-SCROLL (chuột kéo ngang/dọc thay thanh cuộn) ====================
