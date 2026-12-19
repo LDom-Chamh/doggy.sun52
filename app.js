@@ -549,7 +549,8 @@
         if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
       } else {
         await fsRequest.call(fsRoot);
-        if (gameScreen.classList.contains('active') && screen.orientation && screen.orientation.lock) {
+        const needsLandscape = document.querySelector('#game-screen.active, #mines-screen.active, #wheel-screen.active');
+        if (needsLandscape && screen.orientation && screen.orientation.lock) {
           try { await screen.orientation.lock('landscape'); } catch (_) {}
         }
       }
@@ -3990,6 +3991,31 @@
   }
 
   // ==================== GAME: DÒ MÌN 4×4 (MINES) ====================
+  // ==================== MINI-GAME STAGE SCALING (DÒ MÌN / VÒNG QUAY) ====================
+  // Cùng cơ chế với fitStage() của Tiêm Kích F-35: sân khấu kích thước cố định
+  // (--stage-w / --stage-h trong CSS) được co giãn bằng transform: scale() cho vừa
+  // mọi màn hình, nên không bao giờ phải cuộn trang hay bị tràn khung hình.
+  const miniStages = [];
+  function fitMiniStage(stage) {
+    const cs = getComputedStyle(stage.el);
+    const sw = parseFloat(cs.getPropertyValue('--stage-w')) || 1040;
+    const sh = parseFloat(cs.getPropertyValue('--stage-h')) || 500;
+    stage.scale = Math.min(window.innerWidth / sw, window.innerHeight / sh);
+    stage.el.style.setProperty('--stage-scale', stage.scale);
+    if (stage.onFit) stage.onFit(stage.scale);
+  }
+  function registerMiniStage(el, onFit) {
+    const stage = { el, onFit, scale: 1 };
+    miniStages.push(stage);
+    fitMiniStage(stage);
+    return stage;
+  }
+  const refitMiniStages = () => miniStages.forEach(fitMiniStage);
+  window.addEventListener('resize', refitMiniStages);
+  window.addEventListener('orientationchange', () => setTimeout(refitMiniStages, 120));
+  document.addEventListener('fullscreenchange', refitMiniStages);
+  document.addEventListener('webkitfullscreenchange', refitMiniStages);
+
   const minesScreen = document.getElementById('mines-screen');
   if (minesScreen) {
     const MCFG = (window.GAME_CONFIG && window.GAME_CONFIG.mines) || {};
@@ -4243,6 +4269,8 @@
       renderMinesUI();
     }
 
+    const minesStageCtl = registerMiniStage(document.getElementById('mines-stage-root'));
+
     function enterMinesGame() {
       lobbyScreen.classList.remove('active');
       gameScreen.classList.remove('active');
@@ -4250,6 +4278,7 @@
       flappyScreen.classList.remove('active');
       document.getElementById('wheel-screen')?.classList.remove('active');
       minesScreen.classList.add('active');
+      fitMiniStage(minesStageCtl);
       syncBalanceAndStats(true);
       renderMinesUI();
     }
@@ -4262,6 +4291,7 @@
 
     document.getElementById('card-mines')?.addEventListener('click', enterMinesGame);
     document.getElementById('btn-mines-back')?.addEventListener('click', exitMinesGame);
+    document.getElementById('btn-mines-rotate-back')?.addEventListener('click', exitMinesGame);
     minesActionBtn.addEventListener('click', () => {
       if (mines.active) cashoutMines();
       else startMinesRound();
@@ -4374,9 +4404,12 @@
       spinning: false,
       history: [],
       lastTickIdx: -1,
+      winIdx: -1,           // ô vừa trúng (để tô sáng sau khi quay xong)
       toastTimer: 0,
       bannerTimer: 0
     };
+    const WHEEL_LOGICAL = 440;  // hệ toạ độ vẽ cố định; canvas được scale theo độ phân giải thật
+    const reduceMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function showWheelToast(msg, type = '') {
       wheelToastEl.textContent = msg;
@@ -4396,25 +4429,39 @@
     }
 
     function drawWheel() {
-      const size = wheelCanvas.width;
+      const size = WHEEL_LOGICAL;
+      const k = wheelCanvas.width / size;
+      wCtx.setTransform(k, 0, 0, k, 0, 0);
       const cx = size / 2;
       const cy = size / 2;
-      const r = size / 2 - 14;
+      const r = 192;
       const n = WHEEL_SEGMENTS.length;
       const slice = (Math.PI * 2) / n;
 
       wCtx.clearRect(0, 0, size, size);
 
-      // Outer gold rim
+      // Viền vàng ngoài (bezel) + vành tối chứa đèn
+      const bezel = wCtx.createLinearGradient(0, 0, size, size);
+      bezel.addColorStop(0, '#fde68a');
+      bezel.addColorStop(0.5, '#b45309');
+      bezel.addColorStop(1, '#fde68a');
       wCtx.beginPath();
-      wCtx.arc(cx, cy, r + 10, 0, Math.PI * 2);
-      wCtx.fillStyle = '#78350f';
+      wCtx.arc(cx, cy, 219, 0, Math.PI * 2);
+      wCtx.fillStyle = bezel;
       wCtx.fill();
-      wCtx.lineWidth = 4;
-      wCtx.strokeStyle = '#facc15';
+      wCtx.beginPath();
+      wCtx.arc(cx, cy, 208, 0, Math.PI * 2);
+      wCtx.fillStyle = '#3b1d06';
+      wCtx.fill();
+      wCtx.lineWidth = 2;
+      wCtx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
       wCtx.stroke();
 
-      // Segments
+      // Các ô thưởng (màu lấy từ config, thêm lớp bóng để có chiều sâu)
+      const shade = wCtx.createRadialGradient(cx, cy, 20, cx, cy, r);
+      shade.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
+      shade.addColorStop(0.6, 'rgba(0, 0, 0, 0)');
+      shade.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
       for (let i = 0; i < n; i++) {
         const seg = WHEEL_SEGMENTS[i];
         const start = wheel.angle + i * slice - Math.PI / 2;
@@ -4426,32 +4473,84 @@
         wCtx.closePath();
         wCtx.fillStyle = seg.color || '#334155';
         wCtx.fill();
+        wCtx.fillStyle = shade;
+        wCtx.fill();
         wCtx.lineWidth = 2;
-        wCtx.strokeStyle = 'rgba(255,255,255,0.22)';
+        wCtx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
         wCtx.stroke();
 
-        // Label
+        // Nhãn hệ số (có viền tối để dễ đọc trên mọi màu nền)
         wCtx.save();
         wCtx.translate(cx, cy);
         wCtx.rotate(start + slice / 2);
         wCtx.textAlign = 'right';
         wCtx.textBaseline = 'middle';
+        wCtx.font = `900 ${seg.mult >= 5 ? 26 : 23}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+        wCtx.lineJoin = 'round';
+        wCtx.lineWidth = 4;
+        wCtx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        wCtx.strokeText(seg.label, r - 20, 0);
         wCtx.fillStyle = seg.textColor || '#fff';
-        wCtx.font = '900 22px system-ui, -apple-system, sans-serif';
-        wCtx.fillText(seg.label, r - 22, 0);
+        wCtx.fillText(seg.label, r - 20, 0);
         wCtx.restore();
       }
 
-      // Rim lights
+      // Tô sáng ô vừa trúng (không chỉ dựa vào màu: có viền vàng + lớp sáng)
+      if (wheel.winIdx >= 0 && !wheel.spinning) {
+        const start = wheel.angle + wheel.winIdx * slice - Math.PI / 2;
+        wCtx.beginPath();
+        wCtx.moveTo(cx, cy);
+        wCtx.arc(cx, cy, r, start, start + slice);
+        wCtx.closePath();
+        wCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        wCtx.fill();
+        wCtx.lineWidth = 4;
+        wCtx.strokeStyle = '#fde047';
+        wCtx.stroke();
+      }
+
+      // Đèn viền: nhấp nháy đuổi nhau khi đang quay (đứng yên nếu bật giảm chuyển động)
+      const phase = wheel.spinning && !reduceMotionMQ.matches ? Math.floor(performance.now() / 90) : 0;
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2;
-        const lx = cx + Math.cos(a) * (r + 5);
-        const ly = cy + Math.sin(a) * (r + 5);
+        const lit = (i + phase) % 2 === 0;
+        const bx = cx + Math.cos(a) * 200;
+        const by = cy + Math.sin(a) * 200;
+        if (lit) {
+          // Quầng sáng vẽ tay (nhẹ hơn shadowBlur nhiều trên điện thoại yếu)
+          wCtx.beginPath();
+          wCtx.arc(bx, by, 8.5, 0, Math.PI * 2);
+          wCtx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+          wCtx.fill();
+        }
         wCtx.beginPath();
-        wCtx.arc(lx, ly, 3.2, 0, Math.PI * 2);
-        wCtx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f59e0b';
+        wCtx.arc(bx, by, 4.4, 0, Math.PI * 2);
+        wCtx.fillStyle = lit ? '#fef08a' : '#92400e';
         wCtx.fill();
       }
+
+      // Trục giữa (nút QUAY HTML nằm đè lên đây)
+      const hub = wCtx.createRadialGradient(cx - 10, cy - 10, 6, cx, cy, 58);
+      hub.addColorStop(0, '#78350f');
+      hub.addColorStop(1, '#1c0a02');
+      wCtx.beginPath();
+      wCtx.arc(cx, cy, 58, 0, Math.PI * 2);
+      wCtx.fillStyle = hub;
+      wCtx.fill();
+      wCtx.lineWidth = 5;
+      wCtx.strokeStyle = '#facc15';
+      wCtx.stroke();
+    }
+
+    // Canvas nét trên mọi màn hình: độ phân giải thật = kích thước hiển thị × scale sân khấu × DPR
+    function resizeWheelCanvas(stageScale) {
+      const cssPx = wheelCanvas.clientWidth * (stageScale || 1);
+      const px = Math.max(WHEEL_LOGICAL, Math.min(1200, Math.round(cssPx * (window.devicePixelRatio || 1))));
+      if (wheelCanvas.width !== px) {
+        wheelCanvas.width = px;
+        wheelCanvas.height = px;
+      }
+      drawWheel();
     }
 
     function renderWheelLegend() {
@@ -4487,6 +4586,7 @@
       if (document.activeElement !== wheelBetInputEl) {
         wheelBetInputEl.value = fmtNum(wheel.bet);
       }
+      wheelScreen.classList.toggle('is-spinning', wheel.spinning);
       wheelSpinBtn.disabled = wheel.spinning;
       wheelCenterBtn.disabled = wheel.spinning;
       wheelBetInputEl.disabled = wheel.spinning;
@@ -4537,12 +4637,15 @@
       let deltaMod = (targetMod - curMod) % (Math.PI * 2);
       if (dir > 0 && deltaMod < 0) deltaMod += Math.PI * 2;
       if (dir < 0 && deltaMod > 0) deltaMod -= Math.PI * 2;
-      const extraTurns = 5 + Math.min(4, Math.floor(speedBoost * 2.5)) + Math.floor(Math.random() * 2);
+      // Người dùng bật "giảm chuyển động": quay ngắn hơn, kết quả vẫn giữ nguyên
+      const reduceMotion = reduceMotionMQ.matches;
+      const extraTurns = reduceMotion ? 2 : 5 + Math.min(4, Math.floor(speedBoost * 2.5)) + Math.floor(Math.random() * 2);
       const endAngle = startAngle + dir * (extraTurns * Math.PI * 2) + deltaMod;
-      const duration = Math.min(5400, 4000 + Math.round(speedBoost * 450));
+      const duration = reduceMotion ? 1200 : Math.min(5400, 4000 + Math.round(speedBoost * 450));
       const t0 = performance.now();
 
       wheel.spinning = true;
+      wheel.winIdx = -1;
       wheel.lastTickIdx = -1;
       wheelBannerEl.classList.add('hidden');
       renderWheelUI();
@@ -4565,6 +4668,7 @@
           requestAnimationFrame(step);
         } else {
           wheel.spinning = false;
+          wheel.winIdx = winnerIdx;
           wheel.history.unshift(seg.mult);
           const payout = Math.round(wheel.bet * seg.mult);
           if (payout > 0) {
@@ -4586,6 +4690,8 @@
       requestAnimationFrame(step);
     }
 
+    const wheelStageCtl = registerMiniStage(document.getElementById('wheel-stage-root'), resizeWheelCanvas);
+
     function enterWheelGame() {
       lobbyScreen.classList.remove('active');
       gameScreen.classList.remove('active');
@@ -4593,6 +4699,7 @@
       flappyScreen.classList.remove('active');
       document.getElementById('mines-screen')?.classList.remove('active');
       wheelScreen.classList.add('active');
+      fitMiniStage(wheelStageCtl);
       syncBalanceAndStats(true);
       renderWheelUI();
     }
@@ -4606,6 +4713,7 @@
 
     document.getElementById('card-wheel')?.addEventListener('click', enterWheelGame);
     document.getElementById('btn-wheel-back')?.addEventListener('click', exitWheelGame);
+    document.getElementById('btn-wheel-rotate-back')?.addEventListener('click', exitWheelGame);
     wheelSpinBtn.addEventListener('click', () => spinWheel(1, 0));
     wheelCenterBtn.addEventListener('click', () => spinWheel(1, 0));
     document.getElementById('wheel-bet-minus').addEventListener('click', () => {
@@ -4669,6 +4777,7 @@
     wheelCanvas.addEventListener('pointerdown', ev => {
       if (wheel.spinning) return;
       wDragActive = true;
+      wheel.winIdx = -1;
       wLastPointerAngle = getCanvasPointerAngle(ev);
       wSamples = [{ t: performance.now(), d: 0 }];
       wheelCanvas.classList.add('dragging');
