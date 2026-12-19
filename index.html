@@ -764,7 +764,8 @@
   </div>
 
   <!-- ==================== GAME SCREEN: DÒ MÌN (MINES 4x4) ==================== -->
-  <div id="mines-screen" class="screen mines-screen">
+  <div id="mines-screen" class="screen mines-screen mini-screen">
+    <div id="mines-stage-root" class="mini-stage">
     <header class="mini-game-topbar">
       <div class="mini-top-left">
         <button id="btn-mines-back" class="btn-back-lobby" type="button">← Về sảnh</button>
@@ -840,7 +841,7 @@
         </div>
 
         <button id="mines-action-btn" class="mines-action-btn start" type="button">BẮT ĐẦU ĐÀO</button>
-        <div id="mines-toast" class="mini-toast hidden"></div>
+        <div id="mines-toast" class="mini-toast hidden" role="status" aria-live="polite"></div>
       </aside>
 
       <!-- Bàn chơi 4x4 + Bảng Độc đắc giống Đá bóng -->
@@ -862,10 +863,25 @@
         </div>
       </section>
     </div>
+    </div><!-- /#mines-stage-root -->
+
+    <!-- Nhắc xoay ngang khi điện thoại để dọc -->
+    <div class="rotate-hint" role="alert">
+      <svg class="rotate-icon" viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="20" y="6" width="24" height="44" rx="4"/>
+        <line x1="29" y1="44" x2="35" y2="44"/>
+        <path d="M10 54c6 6 16 8 24 5"/>
+        <path d="M34 59l-2-5 5 0"/>
+      </svg>
+      <strong>Hãy xoay ngang điện thoại</strong>
+      <span>Trò chơi cần màn hình ngang để hiển thị đầy đủ.</span>
+      <button id="btn-mines-rotate-back" class="btn-back-lobby" type="button">← Về sảnh</button>
+    </div>
   </div>
 
   <!-- ==================== GAME SCREEN: VÒNG QUAY MAY MẮN ==================== -->
-  <div id="wheel-screen" class="screen wheel-screen">
+  <div id="wheel-screen" class="screen wheel-screen mini-screen">
+    <div id="wheel-stage-root" class="mini-stage">
     <header class="mini-game-topbar">
       <div class="mini-top-left">
         <button id="btn-wheel-back" class="btn-back-lobby" type="button">← Về sảnh</button>
@@ -893,10 +909,10 @@
         <div class="wheel-history-strip" id="wheel-history-strip"></div>
         <div class="wheel-canvas-wrap">
           <div class="wheel-pointer" aria-hidden="true"></div>
-          <canvas id="wheel-canvas" width="440" height="440"></canvas>
+          <canvas id="wheel-canvas" width="440" height="440" role="img" aria-label="Bánh xe may mắn 12 ô nhân thưởng"></canvas>
           <button id="wheel-center-btn" class="wheel-center-btn" type="button">QUAY</button>
         </div>
-        <div class="wheel-drag-hint">Kéo bánh xe bằng tay / chuột để quay, hoặc bấm QUAY</div>
+        <div class="wheel-drag-hint">Kéo bánh xe để quay, hoặc bấm QUAY</div>
         <div id="wheel-result-banner" class="mini-result-banner hidden">
           <div id="wheel-banner-title" class="mini-banner-title"></div>
           <div id="wheel-banner-sub" class="mini-banner-sub"></div>
@@ -925,13 +941,27 @@
         </div>
 
         <button id="wheel-spin-btn" class="mines-action-btn start" type="button">QUAY NGAY</button>
-        <div id="wheel-toast" class="mini-toast hidden"></div>
+        <div id="wheel-toast" class="mini-toast hidden" role="status" aria-live="polite"></div>
 
         <div class="panel-block">
           <div class="panel-label">BẢNG HỆ SỐ</div>
           <div class="wheel-legend" id="wheel-legend"></div>
         </div>
       </aside>
+    </div>
+    </div><!-- /#wheel-stage-root -->
+
+    <!-- Nhắc xoay ngang khi điện thoại để dọc -->
+    <div class="rotate-hint" role="alert">
+      <svg class="rotate-icon" viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="20" y="6" width="24" height="44" rx="4"/>
+        <line x1="29" y1="44" x2="35" y2="44"/>
+        <path d="M10 54c6 6 16 8 24 5"/>
+        <path d="M34 59l-2-5 5 0"/>
+      </svg>
+      <strong>Hãy xoay ngang điện thoại</strong>
+      <span>Trò chơi cần màn hình ngang để hiển thị đầy đủ.</span>
+      <button id="btn-wheel-rotate-back" class="btn-back-lobby" type="button">← Về sảnh</button>
     </div>
   </div>
 
