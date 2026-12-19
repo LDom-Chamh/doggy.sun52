@@ -31,6 +31,8 @@ window.GAME_CONFIG = {
 
   // ===== 2. TỈ LỆ ĐÁ BÓNG (TIỀN ĐẠO ĐÁ BÓNG) =====
   striker: {
+    // Mức cược tối thiểu (mặc định 5,000đ)
+    minBet: 5000,
     // saveChance = xác suất thủ môn bắt được bóng (càng NHỎ càng DỄ thắng)
     // Ví dụ: 0.25 = 25% bị bắt (75% sút vào lưới)
     amateur: {
@@ -50,7 +52,42 @@ window.GAME_CONFIG = {
     }
   },
 
-  // ===== 3. CẤU HÌNH CHAT BOT (TÊN BOT MÀU XANH LÁ) =====
+  // ===== 3. TỈ LỆ DÒ MÌN (MINES 4x4 = 16 Ô) =====
+  mines: {
+    gridSize: 16,     // 4x4 = 16 ô
+    houseEdge: 0.96,  // RTP 96% (càng gần 1.0 càng dễ lời / hệ số càng cao)
+    minBet: 5000,
+    defaultMines: 5,  // Mặc định 5 mìn / 11 vàng
+    presets: [
+      { id: 'easy',   name: 'DỄ (3 MÌN)',      mines: 3 },
+      { id: 'medium', name: 'VỪA (5 MÌN)',     mines: 5 },
+      { id: 'hard',   name: 'KHÓ (7 MÌN)',     mines: 7 },
+      { id: 'expert', name: 'SIÊU KHÓ (10 MÌN)', mines: 10 }
+    ]
+  },
+
+  // ===== 4. TỈ LỆ VÒNG QUAY MAY MẮN (LUCKY WHEEL) =====
+  wheel: {
+    minBet: 5000,
+    // weight càng cao -> càng dễ quay trúng ô đó
+    segments: [
+      { label: 'x0',   mult: 0,   weight: 22, color: '#27272a', textColor: '#a1a1aa' },
+      { label: 'x1.2', mult: 1.2, weight: 20, color: '#0f766e', textColor: '#f0fdfa' },
+      { label: 'x0.5', mult: 0.5, weight: 16, color: '#334155', textColor: '#e2e8f0' },
+      { label: 'x2',   mult: 2,   weight: 13, color: '#b45309', textColor: '#fef3c7' },
+      { label: 'x0',   mult: 0,   weight: 20, color: '#1f2937', textColor: '#9ca3af' },
+      { label: 'x1.5', mult: 1.5, weight: 16, color: '#15803d', textColor: '#dcfce7' },
+      { label: 'x3',   mult: 3,   weight: 7,  color: '#7c2d12', textColor: '#ffedd5' },
+      { label: 'x0.5', mult: 0.5, weight: 15, color: '#334155', textColor: '#e2e8f0' },
+      { label: 'x5',   mult: 5,   weight: 3.5, color: '#6d28d9', textColor: '#f5f3ff' },
+      { label: 'x1.2', mult: 1.2, weight: 19, color: '#0e7490', textColor: '#ecfeff' },
+      { label: 'x0',   mult: 0,   weight: 20, color: '#27272a', textColor: '#a1a1aa' },
+      { label: 'x10',  mult: 10,  weight: 1.2, color: '#d97706', textColor: '#fef9c3' }
+    ]
+  },
+
+  // ===== 5. CẤU HÌNH CHAT BOT (TÊN BOT MÀU XANH LÁ) =====
+  // Bot chat được đồng bộ giữa mọi thiết bị bằng seed + clockOffsetMs (không tốn DB)
   bots: {
     enabled: true,
     intervalMs: 3800,   // Chu kỳ bot kiểm tra nhắn (mili-giây)
@@ -71,7 +108,7 @@ window.GAME_CONFIG = {
       'bay nữa đi ae',
       'cầu cc gãy liên tục',
       'sợ thế',
-      'x2 thôi rút vội ae ơi',
+      'ăn nhỏ rút vội ae ơi',
       'nổ thế đel nào đc dừng lại là thất bại',
       'húp nhẹ như húp hàu',
       'nốt tay cuối gỡ vốn',
@@ -88,15 +125,14 @@ window.GAME_CONFIG = {
       'bẻ cầu xỉu nào ae ơi',
       'đợi nặn bát hồi hộp vcl',
       'thông 3 tay rồi thơm quá',
-      'cầu 1-1 rõ thế mà ae còn theo bệt à',
-      'xỉu 9 cay thật sự',
-      'tài 14 húp đậm luôn',
+      'cầu rõ thế mà bay có mù k',
+      'ra xỉu t cắt chim',
+      'tài thế đ được ',
       'đm tay này xỉu rõ',
       'ai đang dây đỏ cho bám càng với',
-	  'Húppppp',
-	  'Húppp',
-	  'Húp',
-	  
+      'Húppppp',
+      'Húppp',
+      'Húp'
     ]
   }
 };
