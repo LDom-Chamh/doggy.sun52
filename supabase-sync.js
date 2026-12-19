@@ -344,11 +344,33 @@
     });
   }
 
+
+  // ==================== DETERMINISTIC BOT CHAT (ĐỒNG BỘ MỌI THIẾT BỊ, 0 DB) ====================
+  function getBotMessageForBucket(room, bucketIdx, cfg) {
+    const botCfg = cfg || (window.GAME_CONFIG && window.GAME_CONFIG.bots) || {};
+    if (botCfg.enabled === false) return null;
+    const names = Array.isArray(botCfg.names) && botCfg.names.length
+      ? botCfg.names
+      : ['Nhilop', 'Messi7', 'Nvt329', 'HungVip'];
+    const msgs = room === 'crash'
+      ? (Array.isArray(botCfg.crashMessages) && botCfg.crashMessages.length ? botCfg.crashMessages : ['bay nữa đi ae'])
+      : (Array.isArray(botCfg.taixiuMessages) && botCfg.taixiuMessages.length ? botCfg.taixiuMessages : ['phiên này theo tài hay xỉu ae']);
+    const chance = room === 'crash'
+      ? (typeof botCfg.crashChance === 'number' ? botCfg.crashChance : 0.65)
+      : (typeof botCfg.taixiuChance === 'number' ? botCfg.taixiuChance : 0.65);
+    if (seededRand(`bot:${room}:c:${bucketIdx}`) >= chance) return null;
+    const name = names[Math.floor(seededRand(`bot:${room}:n:${bucketIdx}`) * names.length)];
+    const text = msgs[Math.floor(seededRand(`bot:${room}:m:${bucketIdx}`) * msgs.length)];
+    return { name, text, bucketIdx };
+  }
+
   window.SkyAceSync = {
     isConfigured,
     state: syncState,
     init,
     getServerNowMs,
+    seededRand,
+    getBotMessageForBucket,
     getCrashPointForRound,
     getCurrentCrashState,
     getCrashHistory,
