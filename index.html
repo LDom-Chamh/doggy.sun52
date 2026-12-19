@@ -232,33 +232,37 @@
           </div>
         </article>
 
-        <!-- Card 3: Vòng Quay May Mắn (Coming Soon) -->
-        <article class="arcade-card coming-soon" data-category="wheel">
+        <!-- Card 3: Vòng Quay May Mắn -->
+        <article id="card-wheel" class="arcade-card" data-category="wheel">
           <img class="arcade-card-img" src="assets/card-wheel.jpg" alt="Vòng Quay May Mắn" />
+          <div class="arcade-card-shine"></div>
           <div class="arcade-card-shade"></div>
-          <div class="hot-badge soon">SẮP RA MẮT</div>
+          <div class="online-pill"><span class="pulse-dot"></span><span id="lobby-wheel-online">214</span></div>
+          <div class="hot-badge live">ĐANG MỞ</div>
           <div class="arcade-card-footer">
             <div class="arcade-title wheel-title">VÒNG QUAY<br /><span>MAY MẮN</span></div>
-            <div class="jackpot-box muted-box">
+            <div class="jackpot-box">
               <span class="coin-dot">$</span>
-              <span>88,500,000</span>
+              <span id="lobby-wheel-pool">88,500,000</span>
             </div>
-            <button class="arcade-play-btn disabled" disabled>ĐANG PHÁT TRIỂN</button>
+            <button class="arcade-play-btn wheel-btn-accent" data-game="wheel">CHƠI NGAY</button>
           </div>
         </article>
 
-        <!-- Card 4: Dò Mìn (Coming Soon) -->
-        <article class="arcade-card coming-soon" data-category="mines">
+        <!-- Card 4: Dò Mìn 4x4 -->
+        <article id="card-mines" class="arcade-card" data-category="mines">
           <img class="arcade-card-img" src="assets/card-mines.jpg" alt="Dò Mìn Mines" />
+          <div class="arcade-card-shine"></div>
           <div class="arcade-card-shade"></div>
-          <div class="hot-badge soon">SẮP RA MẮT</div>
+          <div class="online-pill"><span class="pulse-dot"></span><span id="lobby-mines-online">189</span></div>
+          <div class="hot-badge live">ĐANG MỞ</div>
           <div class="arcade-card-footer">
-            <div class="arcade-title mines-title">DÒ MÌN<br /><span>MINES</span></div>
-            <div class="jackpot-box muted-box">
+            <div class="arcade-title mines-title">DÒ MÌN<br /><span>MINES 4x4</span></div>
+            <div class="jackpot-box">
               <span class="coin-dot">$</span>
-              <span>22,249,291</span>
+              <span id="lobby-mines-pool">56,249,291</span>
             </div>
-            <button class="arcade-play-btn disabled" disabled>ĐANG PHÁT TRIỂN</button>
+            <button class="arcade-play-btn mines-btn-accent" data-game="mines">CHƠI NGAY</button>
           </div>
         </article>
       </div>
@@ -719,12 +723,14 @@
             <button id="striker-bet-plus" class="striker-step-btn next" type="button" title="Tăng mức cược">+</button>
           </div>
           <div class="striker-chips-row">
-            <button class="striker-chip" data-bet="10000" type="button">10K</button>
-            <button class="striker-chip" data-bet="50000" type="button">50K</button>
-            <button class="striker-chip" data-bet="100000" type="button">100K</button>
-            <button class="striker-chip" data-bet="500000" type="button">500K</button>
-            <button class="striker-chip" data-bet="1000000" type="button">1M</button>
-            <button class="striker-chip" data-bet="5000000" type="button">5M</button>
+            <button class="striker-chip" data-bet="5000" type="button">+5K</button>
+            <button class="striker-chip" data-bet="10000" type="button">+10K</button>
+            <button class="striker-chip" data-bet="50000" type="button">+50K</button>
+            <button class="striker-chip" data-bet="100000" type="button">+100K</button>
+            <button class="striker-chip" data-bet="500000" type="button">+500K</button>
+            <button class="striker-chip" data-bet="1000000" type="button">+1M</button>
+            <button class="striker-chip" data-bet="5000000" type="button">+5M</button>
+            <button id="striker-bet-reset" class="striker-chip striker-chip-reset" type="button" title="Đặt lại 5,000đ">XÓA</button>
           </div>
         </div>
 
@@ -754,6 +760,178 @@
         <li><strong>3. Chọn hướng sút:</strong> Bấm 1 trong 3 mũi tên vàng (<strong>Trái / Giữa / Phải</strong>) hoặc phím mũi tên / <code>A W D</code>. Nếu thủ môn bắt trượt, bạn ghi bàn và tiến 1 bậc trên thang thưởng!</li>
         <li><strong>4. Rút tiền mặt hoặc chinh phục Độc đắc:</strong> Bấm <strong>RÚT TIỀN MẶT</strong> bất kỳ lúc nào sau khi ghi tối thiểu 1 bàn. Ghi đủ <strong>9 bàn liên tiếp</strong> để nổ Giải Độc Đắc!</li>
       </ul>
+    </div>
+  </div>
+
+  <!-- ==================== GAME SCREEN: DÒ MÌN (MINES 4x4) ==================== -->
+  <div id="mines-screen" class="screen mines-screen">
+    <header class="mini-game-topbar">
+      <div class="mini-top-left">
+        <button id="btn-mines-back" class="btn-back-lobby" type="button">← Về sảnh</button>
+        <div class="mini-brand-title">
+          <span class="mini-title-main">DÒ MÌN • MINES 4×4</span>
+          <span class="mini-title-sub">16 ô • Đào trúng vàng tăng hệ số</span>
+        </div>
+      </div>
+      <div class="mini-top-right">
+        <div class="mini-balance-pill">
+          <span class="coin-dot">$</span>
+          <strong id="mines-balance">0</strong>
+        </div>
+        <button id="btn-mines-sound" class="circle-icon-btn btn-sound-toggle" title="Bật/Tắt âm thanh" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="mines-layout">
+      <!-- Bảng điều khiển bên trái -->
+      <aside class="mines-panel">
+        <div class="panel-block">
+          <div class="panel-label">ĐỘ KHÓ (SỐ MÌN TRÊN 16 Ô)</div>
+          <div class="mines-presets" id="mines-presets"></div>
+          <div class="mines-count-row">
+            <button id="mines-count-minus" class="mini-step-btn" type="button">−</button>
+            <div class="mines-count-display">
+              <span><strong id="mines-count-val">5</strong> MÌN</span>
+              <span class="sep">•</span>
+              <span class="gold-txt"><strong id="mines-gold-val">11</strong> VÀNG</span>
+            </div>
+            <button id="mines-count-plus" class="mini-step-btn" type="button">+</button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-label">MỨC CƯỢC (TỐI THIỂU 5,000đ)</div>
+          <div class="mini-bet-row">
+            <button id="mines-bet-minus" class="mini-step-btn" type="button">−</button>
+            <input id="mines-bet-input" class="mini-bet-input" type="text" inputmode="numeric" value="10,000" />
+            <button id="mines-bet-plus" class="mini-step-btn" type="button">+</button>
+          </div>
+          <div class="mini-chips-grid">
+            <button class="mini-chip mines-chip" data-bet="5000" type="button">+5K</button>
+            <button class="mini-chip mines-chip" data-bet="10000" type="button">+10K</button>
+            <button class="mini-chip mines-chip" data-bet="50000" type="button">+50K</button>
+            <button class="mini-chip mines-chip" data-bet="100000" type="button">+100K</button>
+            <button class="mini-chip mines-chip" data-bet="500000" type="button">+500K</button>
+            <button class="mini-chip mines-chip" data-bet="1000000" type="button">+1M</button>
+            <button class="mini-chip mines-chip" data-bet="5000000" type="button">+5M</button>
+            <button class="mini-chip mines-chip reset" id="mines-bet-reset" type="button" title="Đặt lại 5,000đ">XÓA</button>
+            <button class="mini-chip mines-chip allin" id="mines-bet-allin" type="button">ALL-IN</button>
+          </div>
+        </div>
+
+        <div class="mines-stats-box">
+          <div class="mines-stat">
+            <span>ĐÃ ĐÀO</span>
+            <strong id="mines-opened-stat">0 / 11</strong>
+          </div>
+          <div class="mines-stat">
+            <span>HỆ SỐ HIỆN TẠI</span>
+            <strong id="mines-mult-stat" class="gold-txt">1.00x</strong>
+          </div>
+          <div class="mines-stat">
+            <span>BƯỚC TIẾP</span>
+            <strong id="mines-next-stat" class="green-txt">1.39x</strong>
+          </div>
+        </div>
+
+        <button id="mines-action-btn" class="mines-action-btn start" type="button">BẮT ĐẦU ĐÀO</button>
+        <div id="mines-toast" class="mini-toast hidden"></div>
+      </aside>
+
+      <!-- Bàn chơi 4x4 + Bảng Độc đắc giống Đá bóng -->
+      <section class="mines-stage">
+        <div class="mines-stage-grid">
+          <div class="mines-board-wrap">
+            <div class="mines-grid" id="mines-grid"></div>
+            <div id="mines-result-banner" class="mini-result-banner hidden">
+              <div id="mines-banner-title" class="mini-banner-title"></div>
+              <div id="mines-banner-sub" class="mini-banner-sub"></div>
+            </div>
+          </div>
+          <div class="mines-ladder-wrap">
+            <div id="mines-ladder" class="striker-ladder mines-ladder">
+              <div class="ladder-head">Độc đắc</div>
+              <div id="mines-ladder-rows" class="ladder-rows"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== GAME SCREEN: VÒNG QUAY MAY MẮN ==================== -->
+  <div id="wheel-screen" class="screen wheel-screen">
+    <header class="mini-game-topbar">
+      <div class="mini-top-left">
+        <button id="btn-wheel-back" class="btn-back-lobby" type="button">← Về sảnh</button>
+        <div class="mini-brand-title">
+          <span class="mini-title-main">VÒNG QUAY MAY MẮN</span>
+          <span class="mini-title-sub">12 ô nhân thưởng • Trúng tới x10</span>
+        </div>
+      </div>
+      <div class="mini-top-right">
+        <div class="mini-balance-pill">
+          <span class="coin-dot">$</span>
+          <strong id="wheel-balance">0</strong>
+        </div>
+        <button id="btn-wheel-sound" class="circle-icon-btn btn-sound-toggle" title="Bật/Tắt âm thanh" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="wheel-layout">
+      <section class="wheel-stage">
+        <div class="wheel-history-strip" id="wheel-history-strip"></div>
+        <div class="wheel-canvas-wrap">
+          <div class="wheel-pointer" aria-hidden="true"></div>
+          <canvas id="wheel-canvas" width="440" height="440"></canvas>
+          <button id="wheel-center-btn" class="wheel-center-btn" type="button">QUAY</button>
+        </div>
+        <div class="wheel-drag-hint">Kéo bánh xe bằng tay / chuột để quay, hoặc bấm QUAY</div>
+        <div id="wheel-result-banner" class="mini-result-banner hidden">
+          <div id="wheel-banner-title" class="mini-banner-title"></div>
+          <div id="wheel-banner-sub" class="mini-banner-sub"></div>
+        </div>
+      </section>
+
+      <aside class="wheel-panel">
+        <div class="panel-block">
+          <div class="panel-label">MỨC CƯỢC (TỐI THIỂU 5,000đ)</div>
+          <div class="mini-bet-row">
+            <button id="wheel-bet-minus" class="mini-step-btn" type="button">−</button>
+            <input id="wheel-bet-input" class="mini-bet-input" type="text" inputmode="numeric" value="10,000" />
+            <button id="wheel-bet-plus" class="mini-step-btn" type="button">+</button>
+          </div>
+          <div class="mini-chips-grid">
+            <button class="mini-chip wheel-chip" data-bet="5000" type="button">+5K</button>
+            <button class="mini-chip wheel-chip" data-bet="10000" type="button">+10K</button>
+            <button class="mini-chip wheel-chip" data-bet="50000" type="button">+50K</button>
+            <button class="mini-chip wheel-chip" data-bet="100000" type="button">+100K</button>
+            <button class="mini-chip wheel-chip" data-bet="500000" type="button">+500K</button>
+            <button class="mini-chip wheel-chip" data-bet="1000000" type="button">+1M</button>
+            <button class="mini-chip wheel-chip" data-bet="5000000" type="button">+5M</button>
+            <button class="mini-chip wheel-chip reset" id="wheel-bet-reset" type="button" title="Đặt lại 5,000đ">XÓA</button>
+            <button class="mini-chip wheel-chip allin" id="wheel-bet-allin" type="button">ALL-IN</button>
+          </div>
+        </div>
+
+        <button id="wheel-spin-btn" class="mines-action-btn start" type="button">QUAY NGAY</button>
+        <div id="wheel-toast" class="mini-toast hidden"></div>
+
+        <div class="panel-block">
+          <div class="panel-label">BẢNG HỆ SỐ</div>
+          <div class="wheel-legend" id="wheel-legend"></div>
+        </div>
+      </aside>
     </div>
   </div>
 
@@ -1328,6 +1506,18 @@
         <button class="tx-die-toggle active" data-die="1" style="--die-clr:#eab308">XÍ NGẦU 2</button>
         <button class="tx-die-toggle active" data-die="2" style="--die-clr:#ef4444">XÍ NGẦU 3</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: THƯỞNG TÂN THỦ (+10,000đ) ==================== -->
+  <div id="welcome-bonus-modal" class="modal-backdrop hidden">
+    <div class="modal-card welcome-bonus-card">
+      <div class="welcome-bonus-icon">🎁</div>
+      <div class="welcome-bonus-tag">QUÀ TẶNG TÂN THỦ</div>
+      <h3 class="welcome-bonus-title">Chào mừng <span id="welcome-bonus-user">bạn</span>!</h3>
+      <p class="welcome-bonus-desc">Tài khoản của bạn đã được kích hoạt và nhận ngay:</p>
+      <div class="welcome-bonus-amount">+10,000đ</div>
+      <button id="btn-close-welcome-bonus" class="welcome-bonus-btn" type="button">NHẬN NGAY &amp; VÀO SẢNH</button>
     </div>
   </div>
 
