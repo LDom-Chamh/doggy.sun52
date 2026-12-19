@@ -2151,7 +2151,7 @@ body {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%) scale(var(--tx-scale, 1));
-  width: min(560px, 95vw);
+  width: 560px; /* bề rộng thiết kế cố định; fitTxPopup co lại cho vừa màn hình */
   background: radial-gradient(circle at 50% 35%, rgba(46, 30, 18, 0.88) 0%, rgba(16, 10, 7, 0.92) 85%);
   backdrop-filter: blur(22px) saturate(165%);
   -webkit-backdrop-filter: blur(22px) saturate(165%);
@@ -4994,27 +4994,6 @@ button:active {
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-@media (max-width: 860px) {
-  .mines-layout,
-  .wheel-layout {
-    grid-template-columns: 1fr;
-    padding: 12px;
-  }
-  .wheel-stage {
-    order: -1;
-  }
-  .mines-board-wrap {
-    max-width: 100%;
-    padding: 12px;
-  }
-  .mines-grid {
-    gap: 8px;
-  }
-  .mine-tile {
-    font-size: 26px;
-  }
-}
-
 /* ---- UPDATE: GOLD ICON, ADDITIVE CHIPS, MINES ĐỘC ĐẮC LADDER, WHEEL DRAG ---- */
 .mini-chips-grid {
   grid-template-columns: repeat(3, 1fr);
@@ -5141,15 +5120,6 @@ button:active {
   margin-top: -4px;
 }
 
-@media (max-width: 960px) {
-  .mines-stage-grid {
-    grid-template-columns: 1fr;
-  }
-  .mines-ladder {
-    max-height: 260px;
-  }
-}
-
 /* ---- POPUP THƯỞNG TÂN THỦ (+10,000đ) ---- */
 .welcome-bonus-card {
   max-width: 360px;
@@ -5229,4 +5199,248 @@ button:active {
 }
 .welcome-bonus-btn:active {
   transform: scale(0.97);
+}
+
+/* =====================================================================
+ * SÂN KHẤU CO GIÃN CHO DÒ MÌN & VÒNG QUAY (cùng cơ chế với #game-stage của F-35)
+ * Sân khấu có kích thước cố định, JS (fitMiniStage) co giãn bằng transform: scale()
+ * cho vừa mọi màn hình -> không cuộn trang, không tràn viewport.
+ * ===================================================================== */
+.mini-screen {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mini-stage {
+  --stage-w: 1040px;
+  --stage-h: 500px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--stage-w);
+  height: var(--stage-h);
+  margin-left: calc(var(--stage-w) / -2);
+  margin-top: calc(var(--stage-h) / -2);
+  transform: scale(var(--stage-scale, 1));
+  transform-origin: 50% 50%;
+  display: flex;
+  flex-direction: column;
+}
+.wheel-screen .mini-stage {
+  --stage-w: 960px;
+  --stage-h: 460px;
+}
+
+@media (orientation: portrait) and (max-width: 900px) {
+  .mini-screen.active .rotate-hint { display: flex; }
+  .mini-screen.active .mini-stage { visibility: hidden; }
+}
+
+/* Thanh trên cùng gọn lại cho vừa sân khấu */
+.mini-stage .mini-game-topbar {
+  position: relative;
+  flex: none;
+  height: 44px;
+  padding: 0 12px;
+}
+.mini-stage .mini-title-sub { font-size: 12px; }
+
+/* Thông báo nổi: không đẩy layout (tránh nhảy khung khi hiện/ẩn) */
+.mini-stage .mines-layout,
+.mini-stage .wheel-layout { position: relative; }
+.mini-stage .mini-toast {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: 420px;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Điều khiển dùng chung: gọn hơn nhưng vẫn đủ vùng chạm sau khi co (>= 8px giữa các nút) */
+.mini-stage .panel-block { padding: 8px 10px; gap: 6px; border-radius: 12px; }
+.mini-stage .panel-label { font-size: 11.5px; }
+.mini-stage .mini-step-btn { width: 40px; height: 36px; }
+.mini-stage .mini-bet-input { height: 36px; font-size: 17px; }
+.mini-stage .mini-chips-grid { gap: 6px; }
+.mini-stage .mini-chip { padding: 5px 2px; font-size: 13px; min-height: 28px; }
+.mini-stage .mines-action-btn { padding: 12px 14px; font-size: 16px; min-height: 46px; }
+
+/* Focus rõ ràng khi dùng bàn phím */
+.mini-stage button:focus-visible,
+.mini-stage .mini-bet-input:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 2px;
+}
+
+/* ---------- DÒ MÌN ---------- */
+.mini-stage .mines-layout {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 8px 8px 50px;      /* chừa lề trái cho nút FULL toàn cục */
+  align-items: stretch;
+}
+.mini-stage .mines-panel { gap: 6px; min-height: 0; }
+.mini-stage .mines-presets { gap: 4px; }
+.mini-stage .mines-preset-btn { padding: 5px 4px; font-size: 12px; min-height: 28px; }
+.mini-stage .mines-count-display { height: 36px; font-size: 13px; }
+.mini-stage .mines-stats-box { gap: 6px; }
+.mini-stage .mines-stat { padding: 5px 4px; gap: 2px; border-radius: 10px; }
+.mini-stage .mines-stat span { font-size: 10.5px; }
+.mini-stage .mines-stat strong { font-size: 14px; }
+
+.mini-stage .mines-stage { min-height: 0; justify-content: flex-start; }
+.mini-stage .mines-stage-grid {
+  grid-template-columns: 440px 214px;
+  gap: 14px;
+  height: 440px;
+  align-items: stretch;
+  justify-content: center;
+}
+.mini-stage .mines-board-wrap {
+  width: 440px;
+  height: 440px;
+  max-width: none;
+  padding: 12px;
+  display: flex;
+}
+.mini-stage .mines-grid {
+  flex: 1;
+  gap: 8px;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+.mini-stage .mine-tile {
+  aspect-ratio: auto;
+  min-height: 0;
+  font-size: 30px;
+  border-radius: 12px;
+}
+.mini-stage .mines-ladder-wrap { height: 440px; min-height: 0; }
+.mini-stage .mines-ladder { height: 100%; max-height: 440px; }
+.mini-stage .mines-ladder .ladder-head { padding: 8px 10px; font-size: 16px; }
+.mini-stage .mines-ladder .ladder-row { padding: 5px 12px; font-size: 14px; }
+
+/* ---------- VÒNG QUAY MAY MẮN ---------- */
+.wheel-screen {
+  background:
+    radial-gradient(ellipse 60% 70% at 36% 52%, rgba(245, 158, 11, 0.16), transparent 70%),
+    radial-gradient(circle at 92% 8%, rgba(139, 92, 246, 0.16), transparent 42%),
+    #0b0f17;
+}
+.mini-stage .wheel-layout {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: 12px;
+  padding: 8px 8px 8px 50px;      /* chừa lề trái cho nút FULL toàn cục */
+  align-items: stretch;
+}
+.mini-stage .wheel-stage {
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+.mini-stage .wheel-history-strip {
+  min-height: 26px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.mini-stage .wheel-hist-pill { padding: 3px 9px; font-size: 12px; }
+.mini-stage .wheel-canvas-wrap {
+  width: 322px;
+  height: 322px;
+  margin-top: 12px;
+  flex: none;
+}
+.mini-stage .wheel-drag-hint {
+  margin-top: 0;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+/* Tia sáng tĩnh phía sau bánh xe (chỉ trang trí, không animation liên tục) */
+.mini-stage .wheel-canvas-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -34px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(250, 204, 21, 0.13) 0 7.5deg, transparent 7.5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 52%, #000 58%, transparent 74%);
+  mask-image: radial-gradient(circle, transparent 52%, #000 58%, transparent 74%);
+  opacity: 0.55;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.wheel-screen.is-spinning .wheel-canvas-wrap::before { opacity: 1; }
+.mini-stage #wheel-canvas {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.6));
+}
+
+/* Kim chỉ: mũi vàng có đổ bóng, đè lên viền bánh xe */
+.mini-stage .wheel-pointer {
+  top: -16px;
+  width: 34px;
+  height: 44px;
+  border: none;
+  background: linear-gradient(180deg, #fff3b0 0%, #facc15 45%, #b45309 100%);
+  clip-path: polygon(50% 100%, 3% 26%, 22% 2%, 78% 2%, 97% 26%);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.75));
+  z-index: 6;
+}
+
+/* Nút QUAY ở tâm: nở theo kích thước bánh xe, nhịp thở nhẹ khi đang rảnh */
+.mini-stage .wheel-center-btn {
+  width: 22%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border-width: 3px;
+  font-size: 15px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle at 32% 28%, #fbbf24, #b45309 70%, #78350f);
+}
+.wheel-screen:not(.is-spinning) .wheel-center-btn:not(:disabled) {
+  animation: wheelHubPulse 2.4s ease-in-out infinite;
+}
+@keyframes wheelHubPulse {
+  0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 0 0 rgba(250, 204, 21, 0.5); }
+  50%      { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 0 9px rgba(250, 204, 21, 0); }
+}
+
+.mini-stage .wheel-panel { gap: 8px; min-height: 0; justify-content: center; }
+.mini-stage .wheel-legend { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mini-stage .wheel-legend-item {
+  padding: 7px 2px;
+  font-size: 13px;
+  border-radius: 9px;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-screen:not(.is-spinning) .wheel-center-btn:not(:disabled) { animation: none; }
+  .mini-stage .wheel-canvas-wrap::before { transition: none; }
+  .mine-tile.revealed.safe,
+  .mine-tile.revealed.bomb { animation: none; }
+}
+
+/* Thanh trên của Tiền Đạo / Flappy trên điện thoại dọc hẹp: ẩn chữ phụ để không đẩy nút ra ngoài màn hình */
+@media (max-width: 520px) {
+  .striker-brand-title,
+  .flappy-title,
+  .flappy-rate-pill { display: none; }
+  .striker-topbar-left,
+  .striker-topbar-right,
+  .flappy-top-left,
+  .flappy-top-right { min-width: 0; }
 }
