@@ -5456,3 +5456,8 @@ button:active {
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* Tiêu đề thẻ Sicbo ở sảnh */
+.sicbo-title { color: #ffd23f; }
+.sicbo-title span { color: #ff6b6b; }
+#card-sicbo { background: radial-gradient(circle at 50% 30%, #a3182f, #3a0912 70%, #14070b); }

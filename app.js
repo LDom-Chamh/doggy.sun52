@@ -923,6 +923,8 @@
     const wbEl = document.getElementById('wheel-balance');
     if (mbEl) mbEl.textContent = formatted;
     if (wbEl) wbEl.textContent = formatted;
+    const sbalEl = document.getElementById('sicbo-balance');
+    if (sbalEl) sbalEl.textContent = formatted;
     if (statBetsEl) statBetsEl.textContent = fmtNum(userState.totalBets);
     if (statBestMultEl) statBestMultEl.textContent = userState.bestMult.toFixed(2) + 'x';
     if (statLastCrashEl) {
@@ -4859,6 +4861,12 @@
     renderWheelUI();
   }
 
+
+  // Cầu nối cho các game viết ở file riêng (Sicbo...): dùng chung số dư, âm thanh và sân khấu co giãn
+  window.SunHost = {
+    userState, saveState, syncBalanceAndStats, playTone, playCashoutSound, fmtNum,
+    registerMiniStage, fitMiniStage, getUsername: () => currentUsername
+  };
 })();
 
 // ==================== DRAG-SCROLL (chuột kéo ngang/dọc thay thanh cuộn) ====================
