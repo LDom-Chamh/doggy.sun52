@@ -5444,3 +5444,15 @@ button:active {
   .flappy-top-left,
   .flappy-top-right { min-width: 0; }
 }
+
+/* Dòng lý do hiện trên modal đăng nhập khi bị chặn (vd: Kiếm tiền cần tài khoản) */
+.auth-reason {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.4;
+}
