@@ -650,7 +650,11 @@
     if (profileBest) profileBest.textContent = `${userState.bestMult.toFixed(2)}x`;
   }
 
-  function openAuthModal(defaultTab = 'login') {
+  const authReasonEl = document.getElementById('auth-reason');
+
+  function openAuthModal(defaultTab = 'login', reason = '') {
+    authReasonEl.textContent = reason;
+    authReasonEl.classList.toggle('hidden', !reason);
     loginErrorEl.classList.add('hidden');
     regErrorEl.classList.add('hidden');
     if (currentUsername) {
@@ -960,6 +964,11 @@
   const customBalanceInput = document.getElementById('custom-balance-input');
 
   document.getElementById('btn-edit-balance').addEventListener('click', () => {
+    // Khách chưa có tài khoản thì không được kiếm tiền: mở đăng nhập/đăng ký trước
+    if (!currentUsername) {
+      openAuthModal('login', 'Hãy đăng nhập hoặc đăng ký để chơi Kiếm tiền và lưu xu bạn kiếm được.');
+      return;
+    }
     enterFlappyGame();
   });
   document.getElementById('btn-close-balance-modal').addEventListener('click', () => {
@@ -3323,7 +3332,7 @@
   const flappyEndSessionEl = document.getElementById('flappy-end-session');
   const lobbyBonusPillEl = document.getElementById('lobby-balance-bonus');
 
-  const FLAPPY_REWARD_PER_POINT = 2000;
+  const FLAPPY_REWARD_PER_POINT = 1500;
   let bonusPillTimer = 0;
 
   const flappy = {
