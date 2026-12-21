@@ -365,7 +365,7 @@
 .sb-toast.win { color: #4cff6d; border-color: #4cff6d; } .sb-toast.err { color: #ff8a8a; border-color: #ff5a5a; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sb-stage[data-phase="shake"] .sb-vase .in, .sb-stage[data-phase="nan"] .sb-vase .in, .sb-cell.sb-win, .sb-bonus.on, .sb-toadcall.on { animation: none; }
+  .sb-cell.sb-win, .sb-bonus.on, .sb-toadcall.on { animation: none; }
   .sb-plate .glow, .sb-plate .dices .sb-die { animation-duration: .01s; }
 }
 .sb-stage.sb-lowfx .sb-cell.sb-win, .sb-stage.sb-lowfx .sb-bonus.on, .sb-stage.sb-lowfx .sb-toadcall.on { animation: none; }
@@ -609,3 +609,17 @@
 /* Chip gọn hơn để xếp chồng dày đẹp, không thưa thớt */
 .sb-bchip { width: 18px; height: 18px; }
 .sb-flychip { width: 20px; height: 20px; }
+
+/* Ép lắc mạnh ảnh vase.png khi đang lắc (không bị chặn bởi prefers-reduced-motion) */
+.sb-stage[data-phase="shake"] .sb-vase .in {
+  animation: sbShakeForce 0.16s ease-in-out infinite !important;
+  transform-origin: 50% 62% !important;
+  will-change: transform;
+}
+@keyframes sbShakeForce {
+  0%   { transform: translate(-12px, 6px) rotate(-11deg) scale(1.03); }
+  25%  { transform: translate(12px, -8px) rotate(11deg) scale(1.06); }
+  50%  { transform: translate(-10px, -6px) rotate(-9deg) scale(1.02); }
+  75%  { transform: translate(11px, 7px) rotate(10deg) scale(1.06); }
+  100% { transform: translate(-12px, 6px) rotate(-11deg) scale(1.03); }
+}
