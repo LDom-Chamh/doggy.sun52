@@ -95,9 +95,9 @@ window.GAME_CONFIG = {
     taixiuChance: 0.65, // Xác suất bot nhắn phòng Tài Xỉu mỗi nhịp (0 -> 1)
 
     names: [
-      'Nhilop', 'PhanDuyKhanh', 'Xhamster', 'Messi7hoc', 'TuanVlxx', 'HungVip',
-      'MinhBeo', 'Khoa88', 'Long69', 'BinDepZai', 'NamTokuda', 'DuyBet',
-      'HoangPro', 'SonTung99', 'KhanhSky', 'PhongLe', 'DatCoi', 'TienBip'
+      'KhanhBua.cb', 'PhanDuyKhanh', 'Xhamster', 'Messi7hoc', 'TuanVlxx', 'TungMom',
+      'MinhBeo', 'Khoa88', 'Long9ngon', 'Bin69dzai', 'NamTokuda', 'DuyBet',
+      'HoangPro', 'SonTung99', 'KhanhSky', 'PhongLe', 'TruongconNamDinh', 'TienBip'
     ],
 
     // Câu thoại bot phòng Máy bay (Crash)
@@ -126,8 +126,8 @@ window.GAME_CONFIG = {
       'đợi nặn bát hồi hộp vcl',
       'thông 3 tay rồi thơm quá',
       'cầu 1-1 rõ thế mà ae còn theo bệt à',
-      'xỉu 9 cay thật sự',
-      'tài 14 húp đậm luôn',
+      'xỉu thế đ nào đc',
+      'Ra tài t chặt chim',
       'đm tay này xỉu rõ',
       'ai đang dây đỏ cho bám càng với',
       'Húppppp',
