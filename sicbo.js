@@ -21,7 +21,7 @@
     payoutMs: 8000,     // trả thưởng / hiện kết quả
     bonusProb: 0.15,    // xác suất một ván có Thiềm Thử tặng thưởng
     minBet: 1000,
-    seedRounds: 60
+    seedRounds: 120
   };
   const CHIPS = [1e3, 5e3, 1e4, 5e4, 1e5, 5e5, 1e6, 5e6, 1e7, 5e7];
   const CHIP_COLOR = { 1e3: '#d1242f', 5e3: '#1f6fe0', 1e4: '#1f9d4c', 5e4: '#7a3bd0', 1e5: '#5b2a9c', 5e5: '#d9701a', 1e6: '#0f88d9', 5e6: '#0f8a3b', 1e7: '#c0187a', 5e7: '#8a5a12' };
@@ -126,7 +126,7 @@
       <div class="sb-rowD">${faces}</div>
       <div class="sb-caption"><span>1:2 KHI CÓ 1 VIÊN</span><span>1:3 KHI CÓ 2 VIÊN</span><span>1:4 KHI CÓ 3 VIÊN</span></div>
       <div class="sb-fx" id="sb-fx">
-        <div class="sb-minivase" id="sb-minivase">${SVG_MINIVASE}</div>
+        <div class="sb-minivase" id="sb-minivase">${skin('vase.png', SVG_MINIVASE)}</div>
         <div class="sb-vase" id="sb-vase"><div class="in">${skin('vase.png', SVG_VASE)}</div></div>
         <div class="sb-hint">Chạm vào bát để mở</div>
         <div class="sb-plate" id="sb-plate"><div class="glow"></div><div class="disc">${''}</div><div class="in" id="sb-plate-in"></div><div class="dices" id="sb-dices"></div></div>
@@ -136,7 +136,20 @@
   }
 
   const avatarHTML = (i, name) => `<div class="sb-avatar" style="background:hsl(${(i * 57) % 360} 55% 32%)"><span class="ini">${esc(name[0].toUpperCase())}</span><img src="assets/sicbo/avatar-${i}.jpg" alt="" onerror="this.remove()"></div>`;
-  const playerHTML = (b, i) => `<div class="sb-player" data-bot="${i}">${avatarHTML(i + 1, b.n)}<div class="sb-pname">${esc(b.n)}</div><div class="sb-pbal"><i>$</i><span>${short(b.bal)}</span></div></div>`;
+  // 6 ghế quanh bàn. Người chơi thật vào bàn sẽ ngồi thế chỗ một bot, 5 ghế còn lại là bot.
+  const seatState = { me: -1 };
+  function seatInner(i) {
+    if (i === seatState.me) {
+      const name = H.getUsername() || 'Khách';
+      return `<div class="sb-avatar" style="background:#7a3bd0"><span class="ini">${esc(name[0].toUpperCase())}</span><img src="assets/sicbo/avatar-me.jpg" alt="" onerror="this.remove()"></div><span class="sb-lvl" title="Cấp của bạn">${esc(H.getLevelBadge())}</span><div class="sb-pname me">${esc(name)}</div><div class="sb-pbal"><i>$</i><span>${short(H.userState.balance)}</span></div><div class="sb-youtag">BẠN</div>`;
+    }
+    const b = BOTS[i];
+    return `${avatarHTML(i + 1, b.n)}<div class="sb-pname">${esc(b.n)}</div><div class="sb-pbal"><i>$</i><span>${short(b.bal)}</span></div>`;
+  }
+  const seatHTML = i => `<div class="sb-player" data-seat="${i}">${seatInner(i)}</div>`;
+  function renderSeats() {
+    $$('.sb-player').forEach(p => { const i = +p.dataset.seat; p.classList.toggle('me', i === seatState.me); p.innerHTML = seatInner(i); });
+  }
 
   function buildStage() {
     stageEl.classList.add('sb-stage');
@@ -156,7 +169,7 @@
           <button type="button" class="sb-nan" id="sb-nan" aria-pressed="false" aria-label="Bật tắt nặn bài" title="Nặn bài">${ico.hand}</button>
         </div>
         <div class="sb-top-right">
-          <div class="sb-road">
+          <div class="sb-road" id="sb-road-box" role="button" tabindex="0" aria-label="Soi cầu: xem thống kê các phiên trước" title="Bấm để soi cầu">
             <div class="sb-road-legend"><span><i class="sb-bead tai"></i><b style="color:#ff6b5b">Tài</b></span><span><i class="sb-bead xiu"></i><b style="color:#6fc2ff">Xỉu</b></span><span><i class="sb-bead bao"></i><b style="color:#ffd23f">Bão</b></span></div>
             <div class="sb-road-beads" id="sb-road"></div>
             <div class="sb-hot" id="sb-hot"></div>
@@ -167,13 +180,13 @@
       <div class="sb-body">
         <aside class="sb-side" id="sb-left">
           <button type="button" class="sb-roundbtn" id="sb-menu-btn" aria-label="Mở menu" aria-expanded="false">${ico.arrow}</button>
-          <div class="sb-players">${BOTS.slice(0, 3).map((b, i) => playerHTML(b, i)).join('')}</div>
+          <div class="sb-players">${[0, 1, 2].map(seatHTML).join('')}</div>
           <div style="display:flex;gap:8px"><button type="button" class="sb-roundbtn" id="sb-stat-btn" aria-label="Thống kê">${ico.graph}</button><button type="button" class="sb-roundbtn gold" id="sb-rank-btn" aria-label="Xếp hạng">${ico.trophy}</button></div>
         </aside>
         <main class="sb-board" id="sb-board">${boardHTML()}</main>
         <aside class="sb-side" id="sb-right">
           <button type="button" class="sb-roundbtn chat" id="sb-chat-btn" aria-label="Trò chuyện">${ico.chat}</button>
-          <div class="sb-players">${BOTS.slice(3).map((b, i) => playerHTML(b, i + 3)).join('')}</div>
+          <div class="sb-players">${[3, 4, 5].map(seatHTML).join('')}</div>
           <div class="sb-online" id="sb-online" title="Đang online">900</div>
         </aside>
       </div>
@@ -193,6 +206,7 @@
         </div>
       </footer>
       <div class="sb-menu" id="sb-menu">
+        <button type="button" data-act="close" class="sb-menu-close">‹ Thu vào</button>
         <button type="button" data-act="exit">${ico.exit}Thoát bàn</button>
         <button type="button" data-act="history">${ico.list}Lịch sử</button>
         <button type="button" data-act="rank">${ico.trophy}Xếp hạng</button>
@@ -201,7 +215,8 @@
         <button type="button" data-act="maxbet"><span style="width:24px;text-align:center;font-size:11px;line-height:1.1">MAX<br>BET</span>Max bet</button>
         <button type="button" data-act="settings">${ico.gear}Cài đặt</button>
       </div>
-      <div class="sb-chatpanel" id="sb-chat"><div class="msgs" id="sb-chat-msgs"></div><form id="sb-chat-form"><input id="sb-chat-in" maxlength="60" placeholder="Nhập tin nhắn..." autocomplete="off"><button type="submit">Gửi</button></form></div>
+      <div class="sb-chatpanel" id="sb-chat"><div class="head"><b>Trò chuyện</b><button type="button" id="sb-chat-close" aria-label="Thu vào">Thu vào ›</button></div><div class="msgs" id="sb-chat-msgs"></div><form id="sb-chat-form"><input id="sb-chat-in" maxlength="60" placeholder="Nhập tin nhắn..." autocomplete="off"><button type="submit">Gửi</button></form></div>
+      <div class="sb-fly" id="sb-fly"></div>
       <div class="sb-toast" id="sb-toast" role="status" aria-live="polite"></div>
       <div id="sb-modals"></div>`;
   }
@@ -281,12 +296,12 @@
     for (let i = 0; i < store.hist.length; i++) {
       const d = store.hist[i].d; let face = 0, n = 0;
       for (let f = 1; f <= 6; f++) { const c = d.filter(x => x === f).length; if (c >= 2) { face = f; n = c; } }
-      if (face) { html = `<span class="face">${NAMES[face - 1]}</span>${die(face, '')}<em>x${n}</em><span>${i + 1} Phiên trước</span>`; break; }
+      if (face) { html = `<span class="face">${NAMES[face - 1]}</span>${die(face, 'tx')}<em>x${n}</em><span>${i + 1} Phiên trước</span>`; break; }
     }
     $('#sb-hot').innerHTML = html.replace('<i class="sb-die', '<i style="font-size:17px" class="sb-die');
     if (store.hist[0]) {
       $('#sb-last-txt').textContent = resultLabel(store.hist[0].d);
-      $('#sb-last-dice').innerHTML = store.hist[0].d.map(v => die(v)).join('');
+      $('#sb-last-dice').innerHTML = store.hist[0].d.map(v => die(v, 'tx')).join('');
     }
   }
 
@@ -324,17 +339,47 @@
     const name = H.getUsername() || 'Khách';
     $('#sb-me-name').textContent = name; $('#sb-me-ini').textContent = name[0].toUpperCase();
     $('#sicbo-balance').textContent = fmt(H.userState.balance);
+    const seatBal = $('.sb-player.me .sb-pbal span'); if (seatBal) seatBal.textContent = short(H.userState.balance);
   }
-  function addBotChip(key, amt) {
+  const denomFor = amt => { let d = CHIPS[0]; for (const v of CHIPS) if (amt >= v) d = v; return d; };
+  // Ruột chip: màu dự phòng, có ảnh chip trong assets/sicbo/ thì tự phủ lên
+  const chipFace = amt => `<img src="assets/sicbo/chip-${short(denomFor(amt)).toLowerCase()}.png" alt="" onload="this.parentNode.classList.add('img')" onerror="this.remove()">`;
+  const chipPos = key => { const c = cellEl(key); return { l: 6 + rnd(Math.max(8, (c ? c.clientWidth : 60) - 32)), t: 6 + rnd(Math.max(8, (c ? c.clientHeight : 50) - 32)) }; };
+  function addBotChip(key, amt, pos) {
     const c = cellEl(key); if (!c) return;
     const n = (S.botChipCount[key] = (S.botChipCount[key] || 0) + 1);
     if (n > 7) return;
-    const box = $('.sb-chips', c);
     const ch = document.createElement('i'); ch.className = 'sb-bchip';
-    ch.style.setProperty('--c', chipColor(amt));
-    ch.style.left = (6 + rnd(Math.max(8, c.clientWidth - 30))) + 'px'; ch.style.top = (6 + rnd(Math.max(8, c.clientHeight - 30))) + 'px';
-    box.appendChild(ch);
+    ch.style.setProperty('--c', chipColor(amt)); ch.innerHTML = chipFace(amt);
+    const q = pos || chipPos(key); ch.style.left = q.l + 'px'; ch.style.top = q.t + 'px';
+    $('.sb-chips', c).appendChild(ch);
   }
+  /** Chip bay từ avatar người chơi (hoặc nút "đang online") tới ô cược, xong mới tính vào ô + phát tiếng chip. */
+  function flyChip(srcEl, key, amt, pos, onLand) {
+    const cell = cellEl(key); const layer = $('#sb-fly');
+    if (!srcEl || !cell || !layer || !layer.animate) { if (onLand) onLand(); return; }
+    const sr = srcEl.getBoundingClientRect(), cr = cell.getBoundingClientRect(), st = stageEl.getBoundingClientRect(), k = stageCtl.scale || 1;
+    const ax = (sr.left - st.left + sr.width / 2) / k, ay = (sr.top - st.top + sr.height / 2) / k;
+    const tx = (cr.left - st.left) / k + pos.l + 10, ty = (cr.top - st.top) / k + pos.t + 10;
+    const el = document.createElement('i'); el.className = 'sb-flychip';
+    el.style.setProperty('--c', chipColor(amt)); el.innerHTML = chipFace(amt);
+    el.style.left = (ax - 10) + 'px'; el.style.top = (ay - 10) + 'px';
+    layer.appendChild(el);
+    const dx = tx - ax, dy = ty - ay;
+    const dur = (380 + rnd(260)) * Math.max(TS, 0.35);
+    const anim = el.animate([
+      { transform: 'translate(0,0) scale(.55) rotate(0deg)', opacity: .15 },
+      { transform: `translate(${dx * .55}px, ${dy * .55 - 46}px) scale(1.25) rotate(200deg)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(360deg)`, opacity: 1 }
+    ], { duration: dur, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'forwards' });
+    // Đáp xuống đúng một lần: bằng sự kiện hoạt ảnh, hoặc đồng hồ dự phòng nếu tab bị làm chậm/máy yếu
+    let landed = false;
+    const land = () => { if (landed) return; landed = true; el.remove(); if (onLand) onLand(); };
+    anim.onfinish = land;
+    anim.oncancel = () => el.remove();
+    setTimeout(land, dur + 150);
+  }
+  const mySeatAvatar = () => $('.sb-player.me .sb-avatar') || $('.sb-me .sb-avatar');
 
   // ---------- Vòng chơi ----------
   function setPhase(p, ms) {
@@ -356,15 +401,16 @@
     if (!S.active) return;
     updateTimer();
     if (performance.now() < S.phaseEnd) return;
-    if (S.phase === 'bet') closeBets();
-    else if (S.phase === 'shake') afterShake();
+    if (S.phase === 'shake') beginBetting();
+    else if (S.phase === 'bet') closeBets();
     else if (S.phase === 'nan') reveal();
     else if (S.phase === 'reveal') payout();
     else if (S.phase === 'payout') startRound();
   }
 
   function startRound() {
-    $$('.sb-cell').forEach(c => { c.classList.remove('sb-win'); $('.sb-chips', c).innerHTML = ''; $('.sb-bonus', c).classList.remove('on'); $('.sb-mine', c).classList.remove('on'); c.disabled = false; });
+    $$('.sb-cell').forEach(c => { c.classList.remove('sb-win'); $('.sb-chips', c).innerHTML = ''; $('.sb-bonus', c).classList.remove('on'); $('.sb-mine', c).classList.remove('on'); c.disabled = true; });
+    $('#sb-fly').innerHTML = '';
     $('#sb-board').classList.remove('sb-settled');
     stageEl.classList.remove('sb-bonus-on');
     $('#sb-banner').classList.remove('on'); $('#sb-toadcall').classList.remove('on');
@@ -375,11 +421,18 @@
     S.round = { id: store.seq, dice, key, md5: L.md5(key) };
     saveStore();
     $('#sb-phien').textContent = '#' + S.round.id;
+    // Xúc xắc được LẮC NGAY ĐẦU VÁN: lắc xong úp bát xuống, để đó trong lúc mọi người cược, hết giờ cược mới mở
+    setStatus('ĐANG LẮC'); setPhase('shake', CFG.shakeMs);
+    renderPools(); renderChips(); renderActions(); renderAccount(); updateTimer();
+    H.playDiceRollSound(CFG.shakeMs * TS / 1000);
+  }
+
+  function beginBetting() {
+    H.playDiceLandSound();                              // bát úp xuống bàn
+    $$('.sb-cell').forEach(c => { c.disabled = false; });
     $('#sb-hash').innerHTML = `<span class="k">MD5:</span><span class="k-md5">${S.round.md5}</span>`;
     setStatus('CHỜ CƯỢC'); setPhase('bet', CFG.betMs);
-    renderPools(); renderChips(); renderActions(); renderAccount(); updateTimer();
-    scheduleBots();
-    H.playTone(660, 0.1, 'triangle', 0.06); setTimeout(() => H.playTone(880, 0.12, 'triangle', 0.06), 110);
+    renderActions(); updateTimer(); scheduleBots();
   }
 
   const BOT_W = (() => {
@@ -391,49 +444,52 @@
   })();
   const BOT_TOTAL_W = BOT_W.reduce((s, x) => s + x[1], 0);
   const BOT_CHIP_W = [[1e3, 30], [5e3, 25], [1e4, 18], [5e4, 10], [1e5, 8], [5e5, 5], [1e6, 3], [5e6, 1]];
+  const BOT_CHIP_TOTAL = BOT_CHIP_W.reduce((s, x) => s + x[1], 0);
   function weighted(list, total) { let r = rnd(total); for (const [v, w] of list) { if ((r -= w) < 0) return v; } return list[0][0]; }
+
+  /** Một bot đặt chip: người chơi trên ghế ném chip, còn "đang online" là các bot nhỏ lẻ ném chip nhỏ. */
+  function botBet() {
+    const small = rnd(1) < 0.3;
+    const key = weighted(BOT_W, BOT_TOTAL_W);
+    const amt = small ? pick([1e3, 1e3, 5e3, 5e3, 1e4]) : weighted(BOT_CHIP_W, BOT_CHIP_TOTAL);
+    const seats = $$('.sb-player:not(.me)');
+    const src = small ? $('#sb-online') : $('.sb-avatar', pick(seats));
+    const pos = chipPos(key); const rid = S.round.id;
+    flyChip(src, key, amt, pos, () => {
+      if (!S.active || !S.round || S.round.id !== rid) return;     // ván đã qua thì bỏ
+      S.pool[key] = (S.pool[key] || 0) + amt; addBotChip(key, amt, pos); renderPools(); H.playChipSound();
+    });
+  }
   function scheduleBots() {
     clearTimeout(S.botTimer);
     const step = () => {
       if (!S.active || S.phase !== 'bet') return;
       const n = rndInt(1, 3);
-      for (let i = 0; i < n; i++) {
-        const key = weighted(BOT_W, BOT_TOTAL_W); const amt = weighted(BOT_CHIP_W, BOT_CHIP_W.reduce((s, x) => s + x[1], 0));
-        S.pool[key] = (S.pool[key] || 0) + amt; addBotChip(key, amt);
-      }
-      renderPools();
-      S.botTimer = setTimeout(step, (300 + rnd(800)) * TS);
+      for (let i = 0; i < n; i++) setTimeout(botBet, i * 90 * TS);
+      S.botTimer = setTimeout(step, (320 + rnd(780)) * TS);
     };
     S.botTimer = setTimeout(step, 400 * TS);
   }
 
   function closeBets() {
-    setStatus('ĐANG LẮC'); setPhase('shake', CFG.shakeMs);
+    clearTimeout(S.botTimer);
     $$('.sb-cell').forEach(c => { c.disabled = true; });
-    S.bonus = L.rollBonus(() => rnd(1), CFG.bonusProb);
-    $('#sb-hash').innerHTML = `<span class="k">MD5:</span><span class="k-md5">${S.round.md5}</span>`;
-    if (S.shakeTimer) clearInterval(S.shakeTimer);
-    S.shakeTimer = setInterval(() => H.playTone(160 + rnd(120), 0.04, 'square', 0.03), 95 * TS);
+    S.bonus = L.rollBonus(() => rnd(1), CFG.bonusProb);     // Thiềm Thử chọn sau khi đóng cược, độc lập với xúc xắc
+    if (store.nan) { setStatus('NẶN BÀI'); setPhase('nan', CFG.nanWaitMs); }
+    else reveal();
   }
-  function afterShake() {
-    clearInterval(S.shakeTimer);
-    if (store.nan) {
-      setStatus('NẶN BÀI'); setPhase('nan', CFG.nanWaitMs);
-    } else reveal();
-  }
+
   function reveal() {
-    clearInterval(S.shakeTimer);
     setStatus('MỞ BÁT'); setPhase('reveal', CFG.revealMs);
     const r = S.round; const cls = L.classify(r.dice); const sum = r.dice[0] + r.dice[1] + r.dice[2];
-    $('#sb-dices').innerHTML = r.dice.map(v => die(v)).join('');
+    $('#sb-dices').innerHTML = r.dice.map(v => die(v, 'tx')).join('');
     const bn = $('#sb-banner');
     bn.innerHTML = cls === 'bao' ? `<span class="b">BÃO ${r.dice[0]}</span>` : `${sum} - <span class="${cls === 'tai' ? 't' : 'x'}">${cls === 'tai' ? 'Tài' : 'Xỉu'}</span>`;
     bn.classList.add('on');
-    // KEY: lộ ra để người chơi đối chiếu MD5
+    // KEY: lộ ra để người chơi đối chiếu với MD5 đã công bố từ đầu ván
     const [dp, rp] = [r.dice.join('-'), r.key.split('|')[1]];
     $('#sb-hash').innerHTML = `<span class="k">KEY:</span> <span class="k-dice">${dp}</span>|<span class="k-rand">${rp}</span>`;
     S.lastKeyShown = true;
-    H.playTone(520, 0.12, 'triangle', 0.08); setTimeout(() => H.playTone(780, 0.18, 'triangle', 0.08), 120);
     if (S.bonus) {
       const info = L.cellInfo(S.bonus.key);
       setTimeout(() => {
@@ -466,6 +522,7 @@
     Object.keys(win).forEach(k => { const c = cellEl(k); if (c) c.classList.add('sb-win'); });
     $('#sb-board').classList.add('sb-settled');
     $('#sb-banner').classList.remove('on');
+    let myNet = 0;
     if (res && res.stake > 0) {
       const board = $('#sb-board');
       Object.entries(res.per).forEach(([k, p], i) => {
@@ -475,24 +532,33 @@
         f.style.left = ((cr.left - br.left + cr.width / 2) / sc) + 'px'; f.style.top = ((cr.top - br.top) / sc + 4) + 'px'; f.style.animationDelay = (i * 120) + 'ms';
         board.appendChild(f); setTimeout(() => f.remove(), 2600 / Math.max(TS, .1));
       });
-      if (res.net > 0) { toast(`THẮNG +${fmt(res.net)}đ`, 'win'); H.playCashoutSound(res.net); }
+      myNet = res.net;
+      if (res.ret > 0) H.playCashoutSound(res.ret);           // đúng tiếng ăn tiền của Tài Xỉu
+      if (res.net > 0) toast(`THẮNG +${fmt(res.net)}đ`, 'win');
       else if (res.net === 0) toast('HÒA VỐN');
       else toast(`THUA -${fmt(-res.net)}đ`, 'err');
-      if (res.net < 0) H.playTone(160, 0.3, 'sawtooth', 0.09);
       S.prevBets = { ...S.bets };
     }
-    // người chơi giả lập "ăn thưởng" cho có không khí
+    // bong bóng "ăn thưởng" trên các ghế (ghế của mình hiện đúng số tiền thật)
     $$('.sb-player').forEach((p, i) => {
-      if (rnd(1) < .6) { const amt = pick([1e5, 2e5, 5e5, 1e6, 2.05e6, 2.2e6, 5e4, 1e4]); const b = document.createElement('div'); b.className = 'sb-bubble'; b.textContent = '+' + short(amt); b.style.animationDelay = (i * 160) + 'ms'; p.appendChild(b); setTimeout(() => b.remove(), 2800); }
+      let txt = '';
+      if (p.classList.contains('me')) { if (myNet > 0) txt = '+' + short(myNet); }
+      else if (rnd(1) < .6) txt = '+' + short(pick([1e5, 2e5, 5e5, 1e6, 2.05e6, 2.2e6, 5e4, 1e4]));
+      if (!txt) return;
+      const b = document.createElement('div'); b.className = 'sb-bubble'; b.textContent = txt; b.style.animationDelay = (i * 160) + 'ms'; p.appendChild(b); setTimeout(() => b.remove(), 2800);
     });
     BOTS.forEach(b => { b.bal = Math.max(1e3, Math.round(b.bal * (0.93 + rnd(0.16)))); });
-    $$('.sb-player').forEach(p => { const b = BOTS[+p.dataset.bot]; $('.sb-pbal span', p).textContent = short(b.bal); });
+    $$('.sb-player:not(.me)').forEach(p => { $('.sb-pbal span', p).textContent = short(BOTS[+p.dataset.seat].bal); });
     renderRoad(); renderChips(); renderActions(); renderAccount();
   }
 
   // ---------- Đặt cược ----------
+  function throwMyChip(key, amt) {
+    const pos = chipPos(key);
+    flyChip(mySeatAvatar(), key, amt, pos, () => H.playChipSound());
+  }
   function placeBet(key, amtOverride) {
-    if (S.phase !== 'bet') return toast('Đã hết thời gian đặt cược', 'err');
+    if (S.phase !== 'bet') return toast(S.phase === 'shake' ? 'Đang lắc xúc xắc, chờ mở cược' : 'Đã hết thời gian đặt cược', 'err');
     const info = L.cellInfo(key); if (!info) return;
     const amt = amtOverride || CHIPS[S.chipIdx];
     const cur = S.bets[key] || 0;
@@ -501,8 +567,8 @@
     H.userState.balance -= amt; S.bets[key] = cur + amt;
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
     H.syncBalanceAndStats();
+    throwMyChip(key, amt);
     renderMine(key); renderChips(); renderActions(); renderAccount(); ensureAffordableChip(); renderChips();
-    H.playTone(900, 0.04, 'triangle', 0.06);
     return true;
   }
   function repeatBets() {
@@ -510,9 +576,9 @@
     const total = Object.values(S.prevBets).reduce((a, b) => a + b, 0);
     if (!total) return;
     if (H.userState.balance < total) return toast('Số dư không đủ để lặp lại', 'err');
-    Object.entries(S.prevBets).forEach(([k, v]) => { const info = L.cellInfo(k); const a = Math.min(v, info.max); H.userState.balance -= a; S.bets[k] = (S.bets[k] || 0) + a; renderMine(k); });
+    Object.entries(S.prevBets).forEach(([k, v], i) => { const info = L.cellInfo(k); const a = Math.min(v, info.max); H.userState.balance -= a; S.bets[k] = (S.bets[k] || 0) + a; renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, a), i * 70); });
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
-    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount(); H.playTone(760, 0.08, 'triangle', 0.07);
+    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount();
   }
   function doubleBets() {
     if (S.phase !== 'bet') return;
@@ -520,50 +586,76 @@
     if (!total) return;
     for (const [k, v] of Object.entries(S.bets)) if (v * 2 > L.cellInfo(k).max) return toast('Có tụ vượt mức cược tối đa', 'err');
     if (H.userState.balance < total) return toast('Số dư không đủ để nhân đôi', 'err');
-    Object.entries(S.bets).forEach(([k, v]) => { H.userState.balance -= v; S.bets[k] = v * 2; renderMine(k); });
-    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount(); H.playTone(840, 0.08, 'triangle', 0.07);
+    Object.entries(S.bets).forEach(([k, v], i) => { H.userState.balance -= v; S.bets[k] = v * 2; renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, v), i * 70); });
+    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount();
   }
 
   // ---------- Thống kê / lịch sử / xếp hạng / cài đặt ----------
   let statPage = 0;
+  const COIN = { tai: ['#ffb3a6', '#e0242b', '#7d0d12'], xiu: ['#a9ccff', '#2f6bff', '#10307a'], bao: ['#fff0b0', '#f0b429', '#8f5a00'], d1: ['#fff0b0', '#f0b429', '#8f5a00'], d2: ['#a8ffb8', '#1fb85a', '#0a5f28'], d3: ['#b8ecff', '#2f9bff', '#0f4d99'] };
+  /** Vẽ một "đồng xu" (viền sáng, lỗ giữa) lên canvas */
+  function coin(g, x, y, r, kind, hilite) {
+    const c = COIN[kind];
+    if (hilite) { g.beginPath(); g.arc(x, y, r + 6, 0, 7); g.fillStyle = 'rgba(255,210,63,.35)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffd23f'; g.stroke(); }
+    const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r);
+    gr.addColorStop(0, c[0]); gr.addColorStop(.55, c[1]); gr.addColorStop(1, c[2]);
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = gr; g.fill();
+    g.lineWidth = Math.max(2, r * .15); g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke();
+    g.beginPath(); g.arc(x, y, r * .2, 0, 7); g.fillStyle = 'rgba(10,0,10,.7)'; g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
+  }
   function openStats(page = 0) {
     statPage = page;
-    const last = store.hist[0];
-    const m = openModal('stats', 'THỐNG KÊ', `<div class="sb-stats"><div class="sub">PHIÊN GẦN NHẤT: #${last.id}</div><div class="big">${L.classify(last.d) === 'bao' ? 'BÃO' : (L.classify(last.d) === 'tai' ? 'TÀI' : 'XỈU')} (${last.d.join('-')})</div><div id="sb-statbody"></div><button type="button" class="sb-statnav l" id="sb-st-l" aria-label="Trang trước">‹</button><button type="button" class="sb-statnav r" id="sb-st-r" aria-label="Trang sau">›</button></div>`);
-    const draw = () => drawStats(m);
-    $('#sb-st-l', m).addEventListener('click', () => { statPage = (statPage + 1) % 2; draw(); });
-    $('#sb-st-r', m).addEventListener('click', () => { statPage = (statPage + 1) % 2; draw(); });
-    draw();
+    const last = store.hist[0]; const lc = L.classify(last.d);
+    const m = openModal('stats', 'THỐNG KÊ', `<div class="sb-stats"><div class="sub">PHIÊN GẦN NHẤT: <b>#${last.id}</b></div><div class="big">${lc === 'bao' ? 'BÃO' : (lc === 'tai' ? 'TÀI' : 'XỈU')} (${last.d.join('-')})</div><div id="sb-statbody"></div><button type="button" class="sb-statnav l" id="sb-st-l" aria-label="Trang trước">‹</button><button type="button" class="sb-statnav r" id="sb-st-r" aria-label="Trang sau">›</button></div>`);
+    const flip = () => { statPage = (statPage + 1) % 2; drawStats(m); };
+    $('#sb-st-l', m).addEventListener('click', flip); $('#sb-st-r', m).addEventListener('click', flip);
+    drawStats(m);
   }
   function drawStats(m) {
-    const body = $('#sb-statbody', m); const data = store.hist.slice(0, 30).reverse();
+    const body = $('#sb-statbody', m);
     if (statPage === 0) {
-      body.innerHTML = `<canvas id="sb-cv" width="1400" height="600" role="img" aria-label="Biểu đồ tổng điểm và 3 xúc xắc"></canvas><div style="display:flex;justify-content:center;gap:22px;margin-top:6px;font-size:12px;font-weight:900"><span><i class="sb-bead bao"></i> XÚC XẮC 1</span><span><i class="sb-bead" style="background:#1fb85a"></i> XÚC XẮC 2</span><span><i class="sb-bead xiu"></i> XÚC XẮC 3</span></div>`;
-      const cv = $('#sb-cv', m); const g = cv.getContext('2d'); const W = cv.width, Hh = cv.height, padL = 50, padR = 20;
-      const n = data.length; const x = i => padL + (W - padL - padR) * (n <= 1 ? .5 : i / (n - 1));
-      g.fillStyle = '#130423'; g.fillRect(0, 0, W, Hh); g.font = '20px system-ui'; g.fillStyle = '#d8c08a'; g.textAlign = 'right';
-      const topY = v => 20 + (18 - v) / 15 * 240; const botY = v => 340 + (6 - v) / 5 * 220;
-      g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 1;
-      for (let v = 3; v <= 18; v += 3) { g.beginPath(); g.moveTo(padL, topY(v)); g.lineTo(W - padR, topY(v)); g.stroke(); g.fillText(String(v), padL - 8, topY(v) + 7); }
-      for (let v = 1; v <= 6; v++) { g.beginPath(); g.moveTo(padL, botY(v)); g.lineTo(W - padR, botY(v)); g.stroke(); g.fillText(String(v), padL - 8, botY(v) + 7); }
-      const colorOf = h => ({ tai: '#e0242b', xiu: '#2f6bff', bao: '#f0b429' }[L.classify(h.d)]);
-      g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
-      data.forEach((h, i) => { const y = topY(h.d[0] + h.d[1] + h.d[2]); i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); }); g.stroke();
-      data.forEach((h, i) => { g.fillStyle = colorOf(h); g.beginPath(); g.arc(x(i), topY(h.d[0] + h.d[1] + h.d[2]), 9, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); });
-      ['#f0b429', '#1fb85a', '#2f8bff'].forEach((c, k) => {
-        g.strokeStyle = c; g.lineWidth = 2.5; g.beginPath(); data.forEach((h, i) => { const y = botY(h.d[k]); i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); }); g.stroke();
-        g.fillStyle = c; data.forEach((h, i) => { g.beginPath(); g.arc(x(i), botY(h.d[k]), 6.5, 0, 7); g.fill(); });
+      const data = store.hist.slice(0, 22).reverse(); const n = data.length;
+      body.innerHTML = `<canvas id="sb-cv" width="1400" height="640" role="img" aria-label="Biểu đồ tổng điểm và 3 xúc xắc của các phiên gần nhất"></canvas><div class="sb-legend"><span><i class="sb-bead d1"></i>XÚC XẮC 1</span><span><i class="sb-bead d2"></i>XÚC XẮC 2</span><span><i class="sb-bead d3"></i>XÚC XẮC 3</span></div>`;
+      const cv = $('#sb-cv', m); const g = cv.getContext('2d'); const W = cv.width, Hh = cv.height, padL = 70, padR = 30;
+      const x = i => padL + 26 + (W - padL - padR - 52) * (n <= 1 ? .5 : i / (n - 1));
+      const topY = v => 30 + (18 - v) / 15 * 240; const botY = v => 350 + (6 - v) / 5 * 230;
+      g.fillStyle = '#130423'; g.fillRect(0, 0, W, Hh);
+      g.font = 'bold 22px system-ui'; g.fillStyle = '#e8d3a0'; g.textAlign = 'right';
+      g.strokeStyle = 'rgba(160,110,60,.75)'; g.lineWidth = 1.5;
+      // khung lưới nâu giống bảng gốc: đường ngang theo giá trị + đường dọc theo từng phiên
+      [[3, 18, 3, topY], [1, 6, 1, botY]].forEach(([a, b, st, fy]) => {
+        const y0 = fy(b), y1 = fy(a);
+        g.strokeRect(padL, y0, W - padL - padR, y1 - y0);
+        for (let v = a; v <= b; v += st) { g.beginPath(); g.moveTo(padL, fy(v)); g.lineTo(W - padR, fy(v)); g.stroke(); g.fillText(String(v), padL - 12, fy(v) + 8); }
+        for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(x(i), y0); g.lineTo(x(i), y1); g.stroke(); }
       });
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath();
+      data.forEach((h, i) => { const y = topY(h.d[0] + h.d[1] + h.d[2]); i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); }); g.stroke();
+      data.forEach((h, i) => coin(g, x(i), topY(h.d[0] + h.d[1] + h.d[2]), 15, L.classify(h.d), i === n - 1));
+      [['d1', '#e8b830'], ['d2', '#1f9d3a'], ['d3', '#22b8cf']].forEach(([kind, col], k) => {
+        g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); data.forEach((h, i) => { const y = botY(h.d[k]); i ? g.lineTo(x(i), y) : g.moveTo(x(i), y); }); g.stroke();
+      });
+      [['d1', 0], ['d2', 1], ['d3', 2]].forEach(([kind, k]) => data.forEach((h, i) => coin(g, x(i), botY(h.d[k]), 13, kind, false)));
     } else {
       const cnt = arr => arr.reduce((a, h) => { a[L.classify(h.d)]++; return a; }, { tai: 0, xiu: 0, bao: 0 });
-      const c100 = cnt(store.hist.slice(0, 100)); const c30 = cnt(store.hist.slice(0, 30));
-      const plate = store.hist.slice(0, 84).reverse().map(h => { const s = h.d[0] + h.d[1] + h.d[2]; return `<i class="sb-bead ${L.classify(h.d)} sb-dot" title="#${h.id}">${s}</i>`; }).join('');
-      // Cầu lớn: gom các phiên Tài/Xỉu liên tiếp thành từng cột (Bão tính vào ô hiện tại, màu vàng)
+      const nb = (kind, v, last) => `<i class="sb-nb ${kind} ${last ? 'last' : ''}">${v}</i>`;
+      // Bảng 1: 100 phiên gần nhất, mỗi cột 5 phiên, phiên mới nhất ở góc trên bên phải
+      const c100 = cnt(store.hist.slice(0, 100));
+      const plate = store.hist.slice(0, 100).map((h, i) => { const col = 19 - Math.floor(i / 5), row = (i % 5) + 1; const s = h.d[0] + h.d[1] + h.d[2]; return `<span style="grid-area:${row}/${col + 1}">${nb(L.classify(h.d), s, i === 0)}</span>`; }).join('');
+      // Bảng 2: cầu theo chuỗi (cùng kết quả xếp thành một cột, tối đa 5 ô)
       const cols = []; let lastT = null;
-      store.hist.slice(0, 120).reverse().forEach(h => { const c = L.classify(h.d); if (c === 'bao') { if (!cols.length) cols.push([]); cols[cols.length - 1].push('bao'); return; } if (c !== lastT || !cols.length || cols[cols.length - 1].length >= 6) { cols.push([]); lastT = c; } cols[cols.length - 1].push(c); });
-      const road = cols.map(col => col.map(c => `<i class="sb-bead ${c}"></i>`).join('') + '<span></span>'.repeat(Math.max(0, 6 - col.length))).join('');
-      body.innerHTML = `<div class="sb-counts"><span class="t">TÀI: ${c100.tai}</span><span class="x">XỈU: ${c100.xiu}</span><span class="b">BÃO: ${c100.bao}</span><small style="align-self:center;color:#d8c08a">100 phiên gần nhất</small></div><div class="sb-plate2">${plate}</div>
-        <div class="sb-counts" style="margin-top:8px"><span class="t">TÀI: ${c30.tai}</span><span class="x">XỈU: ${c30.xiu}</span><span class="b">BÃO: ${c30.bao}</span><small style="align-self:center;color:#d8c08a">30 phiên gần nhất • cầu theo chuỗi</small></div><div class="sb-plate2">${road}</div>`;
+      store.hist.slice(0, 160).reverse().forEach(h => {
+        const c = L.classify(h.d), s = h.d[0] + h.d[1] + h.d[2];
+        if (c === 'bao') { if (!cols.length) cols.push([]); cols[cols.length - 1].push({ c, s }); return; }
+        if (c !== lastT || !cols.length || cols[cols.length - 1].length >= 5) { cols.push([]); lastT = c; }
+        cols[cols.length - 1].push({ c, s });
+      });
+      const shown = cols.slice(-20); const flat = shown.flat(); const cs = { tai: 0, xiu: 0, bao: 0 }; flat.forEach(o => cs[o.c]++);
+      const lastCol = shown.length - 1;
+      const road = shown.map((col, ci) => col.map((o, ri) => `<span style="grid-area:${ri + 1}/${ci + 1}">${nb(o.c, o.s, ci === lastCol && ri === col.length - 1)}</span>`).join('')).join('');
+      body.innerHTML = `<div class="sb-counts"><span class="t">TÀI: ${c100.tai}</span><span class="x">XỈU: ${c100.xiu}</span><span class="b">BÃO: ${c100.bao}</span></div><div class="sb-plate5">${plate}</div>
+        <div class="sb-counts"><span class="t">TÀI: ${cs.tai}</span><span class="x">XỈU: ${cs.xiu}</span><span class="b">BÃO: ${cs.bao}</span></div><div class="sb-road5">${road}</div>`;
     }
   }
   function openHistory() {
@@ -573,10 +665,14 @@
     }).join('');
     openModal('history', 'LỊCH SỬ', `<div class="sb-scroll" style="max-height:380px">${rows ? `<table class="sb-table hist"><thead><tr><th>Phiên</th><th>Kết quả</th><th>Tiền cược</th><th>Thắng / Thua</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="text-align:center;padding:40px 0">Bạn chưa có ván cược nào.</p>'}</div>`);
   }
-  function openRank() {
-    const mineNet = store.mine.reduce((s, h) => s + Math.max(0, h.ret - h.bet), 0);
-    const list = BOTS.map(b => ({ n: b.n, v: Math.round(b.bal * (1.8 + (b.n.length % 5) * 0.3)) })).concat([{ n: (H.getUsername() || 'Bạn (Khách)'), v: mineNet, me: true }]).sort((a, b) => b.v - a.v);
-    openModal('rank', 'XẾP HẠNG', `<div class="sb-scroll" style="max-height:340px"><table class="sb-table hist"><thead><tr><th>Hạng</th><th>Người chơi</th><th>Tổng thắng</th></tr></thead><tbody>${list.map((p, i) => `<tr ${p.me ? 'style="background:#ffd23f22"' : ''}><td>${i + 1}</td><td>${esc(p.n)}</td><td class="sb-win-t">${fmt(p.v)}</td></tr>`).join('')}</tbody></table><p style="text-align:center"><small>Chỉ tính các ván trên bàn Sicbo này.</small></p></div>`, true);
+  async function openRank() {
+    const m = openModal('rank', 'XẾP HẠNG', '<div class="sb-scroll" style="max-height:340px"><p style="text-align:center;padding:44px 0">Đang tải bảng xếp hạng...</p></div>', true);
+    let list = [];
+    try { list = await H.getRealLeaderboard(); } catch (_) { list = []; }
+    if (!m.isConnected) return;                       // người chơi đã đóng trong lúc chờ
+    const guest = !H.getUsername();
+    const rows = list.map((p, i) => `<tr ${p.me ? 'style="background:#ffd23f22"' : ''}><td>${i + 1}</td><td>${esc(p.name)}${p.me ? ' <small>(bạn)</small>' : ''}</td><td class="sb-win-t">${fmt(p.score)}</td></tr>`).join('');
+    $('.sb-scroll', m).innerHTML = `${rows ? `<table class="sb-table hist"><thead><tr><th>Hạng</th><th>Tài khoản</th><th>Tổng số dư</th></tr></thead><tbody>${rows}</tbody></table>` : '<p style="text-align:center;padding:36px 0">Chưa có tài khoản nào trên bảng xếp hạng.</p>'}<p style="text-align:center"><small>Chỉ hiện tài khoản thật đã đăng ký.${guest ? ' Hãy đăng nhập để tên của bạn có mặt trên bảng.' : ''}</small></p>`;
   }
   function openSettings() {
     const row = (id, t, d, on) => `<div class="sb-setrow"><div>${t}<small>${d}</small></div><button type="button" class="sb-switch" role="switch" id="${id}" aria-checked="${on}" aria-label="${t}"></button></div>`;
@@ -617,6 +713,8 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     screen.classList.add('active');
     S.active = true;
+    seatState.me = rndInt(0, BOTS.length - 1);          // người thật vào bàn: ngồi thế chỗ một bot
+    renderSeats();
     H.fitMiniStage(stageCtl);
     H.syncBalanceAndStats(true);
     renderAccount(); renderRoad(); ensureAffordableChip(); renderChips(); applyToggles();
@@ -629,10 +727,11 @@
       const refund = Object.values(S.bets).reduce((a, b) => a + b, 0);
       if (refund) { H.userState.balance += refund; if (S.counted) H.userState.totalBets = Math.max(0, H.userState.totalBets - 1); }
       S.bets = {};
-    } else if (!S.settled && S.round) settleRound(true);
+    } else if (S.phase !== 'shake' && !S.settled && S.round) settleRound(true);
     S.active = false; stopLoop(); stopChat(); closeModals();
     $('#sb-menu').classList.remove('open'); $('#sb-chat').classList.remove('open');
-    S.phase = 'idle'; stageEl.dataset.phase = 'idle';
+    $('#sb-fly').innerHTML = '';
+    S.phase = 'idle'; stageEl.dataset.phase = 'idle'; seatState.me = -1;
     screen.classList.remove('active'); lobby.classList.add('active');
     H.syncBalanceAndStats();
   }
@@ -651,6 +750,7 @@
   $('#sb-nan').addEventListener('click', () => { store.nan = !store.nan; saveStore(); applyToggles(); toast(store.nan ? 'Đã bật nặn bài: chạm vào bát để mở' : 'Đã tắt nặn bài'); });
   $('#sb-vase').addEventListener('click', () => { if (S.phase === 'nan') reveal(); });
   $('#sb-copy').addEventListener('click', () => {
+    if (S.phase === 'shake' || !S.round) return toast('Đang lắc xúc xắc, chưa có mã MD5');
     const txt = S.lastKeyShown ? S.round.key : S.round.md5;
     try { navigator.clipboard.writeText(txt); toast(S.lastKeyShown ? 'Đã sao chép KEY' : 'Đã sao chép MD5'); } catch (_) { toast(txt); }
   });
@@ -658,14 +758,24 @@
   $('#sb-menu-btn').addEventListener('click', () => { const m = $('#sb-menu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); $('#sb-menu-btn').setAttribute('aria-expanded', String(open)); });
   $('#sb-menu').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]'); if (!b) return; $('#sb-menu').classList.remove('open'); $('#sb-menu-btn').setAttribute('aria-expanded', 'false');
-    ({ exit, history: openHistory, rank: openRank, bonus: () => openRules('bonus'), rules: () => openRules('rules'), maxbet: () => openModal('max', 'MAX BET', `<div class="sb-scroll">${tableHTML()}</div>`, true), settings: openSettings })[b.dataset.act]();
+    ({ close: () => {}, exit, history: openHistory, rank: openRank, bonus: () => openRules('bonus'), rules: () => openRules('rules'), maxbet: () => openModal('max', 'MAX BET', `<div class="sb-scroll">${tableHTML()}</div>`, true), settings: openSettings })[b.dataset.act]();
   });
   $('#sb-stat-btn').addEventListener('click', () => openStats(0));
   $('#sb-rank-btn').addEventListener('click', openRank);
   $('#sb-chat-btn').addEventListener('click', () => $('#sb-chat').classList.toggle('open'));
   $('#sb-chat-form').addEventListener('submit', e => { e.preventDefault(); const i = $('#sb-chat-in'); const v = i.value.trim(); if (v) addChat(H.getUsername() || 'Bạn', v); i.value = ''; });
+  $('#sb-road-box').addEventListener('click', () => openStats(0));
+  $('#sb-road-box').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStats(0); } });
+  $('#sb-chat-close').addEventListener('click', () => $('#sb-chat').classList.remove('open'));
+  const closeSidePanels = () => { $('#sb-menu').classList.remove('open'); $('#sb-menu-btn').setAttribute('aria-expanded', 'false'); $('#sb-chat').classList.remove('open'); };
+  // bấm ra ngoài menu / khung chat thì tự thu vào (không phải đi tìm nút tắt)
+  stageEl.addEventListener('pointerdown', e => {
+    const t = e.target;
+    if (!t.closest('#sb-menu') && !t.closest('#sb-menu-btn')) { $('#sb-menu').classList.remove('open'); $('#sb-menu-btn').setAttribute('aria-expanded', 'false'); }
+    if (!t.closest('#sb-chat') && !t.closest('#sb-chat-btn')) $('#sb-chat').classList.remove('open');
+  });
   document.getElementById('btn-sicbo-rotate-back')?.addEventListener('click', exit);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.active) { if ($('.sb-modal')) closeModals(); else $('#sb-menu').classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.active) { if ($('.sb-modal')) closeModals(); else closeSidePanels(); } });
 
   document.getElementById('card-sicbo')?.addEventListener('click', enter);
 
