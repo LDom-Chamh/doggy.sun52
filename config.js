@@ -134,5 +134,15 @@ window.GAME_CONFIG = {
       'Húppp',
       'Húp'
     ]
+  },
+
+  // ===== 6. CẤU HÌNH SICBO (TÀI XỈU BÃO) =====
+  sicbo: {
+    // Khoảng cách giữa mỗi đợt chip bot bay vào bàn (tính bằng GIÂY)
+    // Tăng lên nếu thấy lag trên máy yếu (mặc định: 2 giây/đợt)
+    chipWaveSeconds: 2,
+    // Số chip bot bay trong mỗi đợt
+    chipsPerWaveMin: 10,
+    chipsPerWaveMax: 15
   }
 };
