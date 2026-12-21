@@ -7,9 +7,31 @@
     const autoSec = Number(raw.autoCloseSeconds);
     return {
       enabled: raw.enabled === true,
+      showOnce: raw.showOnce !== false, // Mặc định: chỉ tự hiện 1 lần cho mỗi bài (lưu theo id)
       autoCloseSeconds: Number.isFinite(autoSec) && autoSec > 0 ? Math.round(autoSec) : 10,
       items
     };
+
+  }
+
+  const SEEN_STORAGE_KEY = 'sun52_seen_announcement_id';
+
+  function getItemKey(item) {
+    return String((item && (item.id || item.title)) || 'default').trim();
+  }
+
+  function hasSeenItem(item) {
+    try {
+      return localStorage.getItem(SEEN_STORAGE_KEY) === getItemKey(item);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markItemSeen(item) {
+    try {
+      localStorage.setItem(SEEN_STORAGE_KEY, getItemKey(item));
+    } catch (_) {}
   }
 
   function escapeHtml(str) {
@@ -135,6 +157,7 @@
       remaining -= 1;
       if (remaining <= 0) {
         clearCountdown();
+        markItemSeen(item);
         isLocked = false;
         ui.closeBtn.disabled = false;
         ui.closeBtn.removeAttribute('aria-disabled');
@@ -227,7 +250,15 @@
       });
     }
 
-    if (cfg.enabled && cfg.items.length > 0) {
+    const targetItem = cfg.items.find(x => x.pinned) || cfg.items[0];
+    const alreadySeen = targetItem ? hasSeenItem(targetItem) : false;
+
+    if (bellBtn && targetItem && alreadySeen) {
+      const dot = bellBtn.querySelector('.ann-bell-dot');
+      if (dot) dot.style.display = 'none';
+    }
+
+    if (cfg.enabled && targetItem && (!cfg.showOnce || !alreadySeen)) {
       openAutoPopup(ui, cfg);
     }
   }
