@@ -329,6 +329,18 @@
     }
   }
 
+  let lastChipSoundAt = 0;
+  function playChipSound() {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const nowMs = performance.now();
+    if (nowMs - lastChipSoundAt < 45) return;      // nhiều chip rơi cùng lúc thì không chồng tiếng
+    lastChipSoundAt = nowMs;
+    const t = ctx.currentTime + 0.005;
+    playDiceClack(ctx, t, 0.16 + Math.random() * 0.06, 650 + Math.random() * 350);   // tiếng "cạch" của chip chạm bàn
+    playCoinClink(ctx, t, 0.07 + Math.random() * 0.05);
+  }
+
   function playRefundSound() {
     const ctx = ensureAudio();
     if (!ctx) return;
@@ -392,7 +404,7 @@
   let bgmTimer = null;
 
   function tickBgm() {
-    if (!userState.musicOn) return;
+    if (!userState.musicOn || bgmFileMode) return;      // đang phát nhạc từ file thì không chơi nhạc tổng hợp
     const ctx = getAudioCtx(true);
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
@@ -434,9 +446,70 @@
     bgmTimer = setInterval(tickBgm, 400);
   }
 
+  // ---- Nhạc nền theo file trong assets ----
+  // Mỗi màn có thể có nhạc riêng (xem BGM_BY_SCREEN). Màn nào không có file riêng thì dùng
+  // default_backgroundsound. Nếu không có file nào thì dùng lại nhạc tổng hợp cũ ở trên.
+  // Thả file vào assets/audio/ (hoặc assets/), đuôi .mp3 .ogg .m4a .wav đều được.
+  const BGM_BY_SCREEN = { 'game-screen': 'bgm-f35', 'sicbo-screen': 'bgm-sicbo' };
+  const BGM_DEFAULT = 'default_backgroundsound';
+  const BGM_DIRS = ['assets/audio/', 'assets/'];
+  const BGM_EXTS = ['mp3', 'ogg', 'm4a', 'wav'];
+  const BGM_VOLUME = 0.4;
+  const bgmUrlCache = {};
+  let bgmEl = null;
+  let bgmName = '';
+  let bgmFileMode = false;
+  let bgmReq = 0;
+  let bgmKey = '';
+  let bgmSwitchTimer = 0;
+
+  async function resolveBgmUrl(name) {
+    if (name in bgmUrlCache) return bgmUrlCache[name];
+    let found = null;
+    outer: for (const dir of BGM_DIRS) {
+      for (const ext of BGM_EXTS) {
+        const url = `${dir}${name}.${ext}`;
+        try {
+          const res = await fetch(url, { method: 'HEAD' });
+          const type = res.headers.get('content-type') || '';
+          // Một số máy chủ trả trang chủ (200) cho đường dẫn không tồn tại: chỉ nhận nếu đúng là file âm thanh
+          if (res.ok && /audio|ogg|mpeg|octet-stream/i.test(type)) { found = url; break outer; }
+        } catch (_) { /* không có file này, thử đường dẫn tiếp theo */ }
+      }
+    }
+    bgmUrlCache[name] = found;
+    return found;
+  }
+
+  async function updateBgm(force = false) {
+    const sid = (document.querySelector('.screen.active') || {}).id || '';
+    const key = sid + '|' + (userState.musicOn ? 1 : 0);
+    if (!force && key === bgmKey) return;
+    bgmKey = key;
+    const req = ++bgmReq;
+    if (!userState.musicOn) { if (bgmEl) bgmEl.pause(); return; }
+    let name = BGM_BY_SCREEN[sid] || BGM_DEFAULT;
+    let url = await resolveBgmUrl(name);
+    if (!url && name !== BGM_DEFAULT) { name = BGM_DEFAULT; url = await resolveBgmUrl(name); }
+    if (req !== bgmReq) return;                       // đã có yêu cầu mới hơn (đổi màn nhanh)
+    if (!url) { bgmFileMode = false; if (bgmEl) bgmEl.pause(); return; }
+    bgmFileMode = true;
+    if (!bgmEl) { bgmEl = new Audio(); bgmEl.loop = true; bgmEl.preload = 'auto'; bgmEl.volume = BGM_VOLUME; }
+    if (bgmName !== name) { bgmName = name; bgmEl.src = url; }
+    if (bgmEl.paused) bgmEl.play().catch(() => { bgmKey = ''; });   // chưa có cú chạm đầu tiên thì thử lại sau
+  }
+  const scheduleBgm = () => { clearTimeout(bgmSwitchTimer); bgmSwitchTimer = setTimeout(() => updateBgm(false), 120); };
+  new MutationObserver(scheduleBgm).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!bgmEl || !bgmFileMode) return;
+    if (document.hidden) bgmEl.pause();
+    else if (userState.musicOn) bgmEl.play().catch(() => {});
+  });
+
   document.addEventListener('pointerdown', () => {
     getAudioCtx(true);
     startBgmLoop();
+    updateBgm(true);
   }, { once: true });
 
   // ==================== FORMAT HELPERS ====================
@@ -897,6 +970,23 @@
     if (e.target === lbModal) lbModal.classList.add('hidden');
   });
 
+  // Bảng xếp hạng TÀI KHOẢN THẬT (dùng cho Sicbo): ưu tiên máy chủ, không có thì chỉ lấy tài khoản đã đăng ký trên máy này
+  async function getRealLeaderboard() {
+    let list = null;
+    if (SYNC.isConfigured) list = await SYNC.fetchLeaderboard();
+    if (!list || !list.length) {
+      const acc = loadAccounts();
+      list = Object.keys(acc).map(u => ({ name: u, score: Math.round((acc[u].balance || 0) + (acc[u].safeBalance || 0)) }));
+    }
+    list = list.map(e => ({ name: e.name, score: e.score }));
+    if (currentUsername) {
+      const mine = userState.balance + userState.safeBalance;
+      const found = list.find(e => e.name === currentUsername);
+      if (found) found.score = mine; else list.push({ name: currentUsername, score: mine });
+    }
+    return list.sort((a, b) => b.score - a.score).slice(0, 20).map(e => ({ ...e, me: e.name === currentUsername }));
+  }
+
   // ==================== TOAST ====================
   let toastTimer = null;
   function showToast(msg, type = '') {
@@ -941,6 +1031,7 @@
     musicBtns.forEach(btn => {
       if (btn) btn.classList.toggle('is-off', !userState.musicOn);
     });
+    scheduleBgm();
     if (!skipSave) saveState();
   }
 
@@ -4865,7 +4956,10 @@
   // Cầu nối cho các game viết ở file riêng (Sicbo...): dùng chung số dư, âm thanh và sân khấu co giãn
   window.SunHost = {
     userState, saveState, syncBalanceAndStats, playTone, playCashoutSound, fmtNum,
-    registerMiniStage, fitMiniStage, getUsername: () => currentUsername
+    playDiceRollSound, playDiceLandSound, playChipSound, playRefundSound,
+    registerMiniStage, fitMiniStage, getRealLeaderboard,
+    getUsername: () => currentUsername,
+    getLevelBadge: () => (document.getElementById('dock-lvl-badge') || {}).textContent || 'G'
   };
 })();
 
