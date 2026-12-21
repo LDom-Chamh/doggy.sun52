@@ -155,7 +155,8 @@ window.GAME_CONFIG = {
 
   // ===== 8. THÔNG BÁO HỆ THỐNG =====
   announcements: {
-    enabled: true,         // true: tự động hiện khi vào game | false: tắt tự động hiện
+    enabled: true,  // true: tự động hiện khi vào game | false: tắt tự động hiện
+    showOnce: true,        // true: mỗi bài (theo id) chỉ tự hiện 1 lần, F5 không hiện lại
     autoCloseSeconds: 10,  // Tự động tắt sau 10 giây (không cho tắt trước khi hết giờ)
     items: [
       {
