@@ -144,8 +144,7 @@ window.GAME_CONFIG = {
     // Số chip bot bay trong mỗi đợt
     chipsPerWaveMin: 7,
     chipsPerWaveMax: 14
-  }
-},
+  },
 
 
   // ===== 7. MÀN HÌNH LOADING KHI VÀO GAME =====
