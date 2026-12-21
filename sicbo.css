@@ -371,3 +371,88 @@
 .sb-avatar { width: 52px; height: 52px; }
 .sb-pname { margin-top: -5px; }
 .sb-minivase { top: -30px; }
+
+/* =====================================================================
+ * CẬP NHẬT: xúc xắc kiểu Tài Xỉu, bát úp/mở, chip bay, ghế người chơi, thu vào, thống kê
+ * ===================================================================== */
+
+/* Xúc xắc ĐỎ chấm TRẮNG giống Tài Xỉu (dùng cho xúc xắc kết quả) */
+.sb-die.tx { --pip: #fff; background-color: #dc2626; border: .04em solid #fca5a5; box-sizing: border-box; border-radius: .19em; }
+.sb-die.tx[data-v="1"] { background-image: radial-gradient(circle .1em at 50% 50%, var(--pip) 96%, transparent 100%); }
+.sb-die.tx[data-v="2"] { background-image: radial-gradient(circle .1em at 28% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 72%, var(--pip) 96%, transparent 100%); }
+.sb-die.tx[data-v="3"] { background-image: radial-gradient(circle .1em at 28% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 50% 50%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 72%, var(--pip) 96%, transparent 100%); }
+.sb-die.tx[data-v="4"] { background-image: radial-gradient(circle .1em at 28% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 28% 72%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 72%, var(--pip) 96%, transparent 100%); }
+.sb-die.tx[data-v="5"] { background-image: radial-gradient(circle .1em at 28% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 28%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 50% 50%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 28% 72%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 72%, var(--pip) 96%, transparent 100%); }
+.sb-die.tx[data-v="6"] { background-image: radial-gradient(circle .1em at 28% 25%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 25%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 28% 50%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 50%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 28% 75%, var(--pip) 96%, transparent 100%), radial-gradient(circle .1em at 72% 75%, var(--pip) 96%, transparent 100%); }
+
+/* Bát: lắc đầu ván → úp xuống ngồi ở đỉnh bàn lúc cược → hết giờ bay lên để mở */
+.sb-minivase { top: -46px; width: 66px; height: 60px; opacity: 0; transition: opacity .35s; filter: drop-shadow(0 4px 6px #000a); }
+.sb-minivase > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sb-minivase svg { width: 100%; height: 100%; }
+.sb-stage[data-phase="bet"] .sb-minivase { opacity: 1; }
+.sb-stage[data-phase="reveal"] .sb-vase { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: sbLift 1s ease-in .2s forwards; }
+@keyframes sbLift {
+  0% { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; }
+  55% { transform: translate(-50%, -115%) scale(1.06) rotate(-6deg); opacity: 1; }
+  100% { transform: translate(-50%, -175%) scale(1.12) rotate(-12deg); opacity: 0; }
+}
+.sb-stage[data-phase="reveal"] .sb-plate { transition-delay: .45s; }
+@media (prefers-reduced-motion: reduce) { .sb-stage[data-phase="reveal"] .sb-vase { animation: none; opacity: 0; } }
+
+/* Chip bay từ avatar tới ô cược (không còn rơi từ trên trời) */
+.sb-fly { position: absolute; inset: 0; z-index: 28; pointer-events: none; }
+.sb-flychip { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--c); border: 2px dashed rgba(255, 255, 255, .85); box-shadow: 0 3px 6px #000a; will-change: transform; }
+.sb-flychip > img, .sb-bchip > img { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); object-fit: contain; }
+.sb-flychip.img, .sb-bchip.img { background: none; border: 0; box-shadow: none; }
+.sb-bchip { animation: none; width: 22px; height: 22px; }
+.sb-bchip.img > img { filter: drop-shadow(0 2px 2px #000a); }
+
+/* Ghế người chơi: người thật ngồi thế chỗ một bot */
+.sb-player.me .sb-avatar { border-color: #4cff6d; box-shadow: 0 0 0 3px #1f9d4c88, 0 0 16px #4cff6d; }
+.sb-pname.me { border-color: #4cff6d; color: #d4ffdf; background: #072a14; }
+.sb-lvl { position: absolute; right: 14px; top: 34px; z-index: 3; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 900; color: #3a0912; background: linear-gradient(180deg, #ffe27a, #e0a73a); border: 1.5px solid #fff; box-shadow: 0 2px 4px #000a; }
+.sb-youtag { position: absolute; left: 50%; top: -12px; transform: translateX(-50%); padding: 1px 9px; border-radius: 9px; font-size: 11px; font-weight: 900; letter-spacing: .5px; color: #052b12; background: linear-gradient(180deg, #8dff9d, #2fcf5d); border: 1.5px solid #fff; box-shadow: 0 2px 4px #000a; white-space: nowrap; z-index: 4; }
+
+/* Nút nặn: TẮT thì có gạch chéo trên bàn tay */
+.sb-nan { position: relative; }
+.sb-nan[aria-pressed="false"] { opacity: .9; }
+.sb-nan[aria-pressed="false"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 38px; height: 4px; margin: -2px 0 0 -19px; border-radius: 2px; background: #ff3b3b; transform: rotate(-45deg); box-shadow: 0 0 0 1.5px #3a0912, 0 0 6px #ff3b3b; pointer-events: none; }
+
+/* Dải Tài/Xỉu/Bão bấm được để soi cầu */
+.sb-road { cursor: pointer; transition: filter .15s, box-shadow .15s; }
+.sb-road:hover, .sb-road:focus-visible { filter: brightness(1.15); box-shadow: 0 0 0 2px #ffd23f; outline: none; }
+
+/* Thu vào: chat + menu */
+.sb-chatpanel .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid #d9a44155; font-size: 13px; color: #ffe9a8; }
+.sb-chatpanel .head button { padding: 3px 11px; border-radius: 12px; font-size: 12px; font-weight: 900; background: #ffffff1f; color: #ffe9a8; border: 1px solid #d9a44199; }
+.sb-menu .sb-menu-close { color: #9fd0ff; font-size: 13px; margin-bottom: 4px; border-bottom: 1px solid #ffffff22; border-radius: 8px 8px 0 0; }
+
+/* Thống kê: đồng xu, lưới nâu, bảng 5 hàng */
+.sb-stats { max-height: 410px; overflow-y: auto; }
+.sb-legend { display: flex; justify-content: center; gap: 28px; margin-top: 8px; font-size: 13px; font-weight: 900; color: #f6c453; }
+.sb-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.sb-bead.d1 { background: radial-gradient(circle at 35% 30%, #fff0b0, #f0b429 60%, #8f5a00); }
+.sb-bead.d2 { background: radial-gradient(circle at 35% 30%, #a8ffb8, #1fb85a 60%, #0a5f28); }
+.sb-bead.d3 { background: radial-gradient(circle at 35% 30%, #b8ecff, #2f9bff 60%, #0f4d99); }
+.sb-counts { gap: 44px; margin: 8px 0 6px; }
+.sb-counts span { padding: 2px 22px; font-size: 14px; border: 2px solid #ffd23f55; border-radius: 8px; }
+.sb-nb { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 12px; font-weight: 900; font-style: normal; color: #fff; text-shadow: 0 1px 2px #000; border: 2px solid rgba(255, 255, 255, .8); box-shadow: inset 0 -2px 3px #0006; }
+.sb-nb.tai { background: radial-gradient(circle at 35% 30%, #ffb3a6, #e0242b 55%, #7d0d12); }
+.sb-nb.xiu { background: radial-gradient(circle at 35% 30%, #a9ccff, #2f6bff 55%, #10307a); }
+.sb-nb.bao { background: radial-gradient(circle at 35% 30%, #fff0b0, #f0b429 55%, #8f5a00); }
+.sb-nb.last { box-shadow: 0 0 0 3px #ffd23f, 0 0 10px #ffd23f; }
+.sb-plate5, .sb-road5 { position: relative; display: grid; grid-template-columns: repeat(20, 1fr); grid-template-rows: repeat(5, 30px); gap: 2px; padding: 6px; justify-items: center; align-items: center; background: #130423; border: 2px solid #d9a441; border-radius: 8px; }
+.sb-plate5 > span, .sb-road5 > span { position: relative; z-index: 1; display: grid; place-items: center; }
+.sb-plate5::before { content: ''; position: absolute; left: 6px; right: 18px; top: 21px; height: 2px; background: #8a6a3a; }
+.sb-plate5::after { content: ''; position: absolute; right: 6px; top: 15px; border-left: 9px solid #8a6a3a; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.sb-road5 { background-image: linear-gradient(#6b4a2a66 1px, transparent 1px), linear-gradient(90deg, #6b4a2a66 1px, transparent 1px); background-size: calc((100% - 12px) / 20) 32px; background-position: 6px 6px; }
+
+/* Soi cầu: gọn lại để hai bảng nằm vừa trong một khung, không phải cuộn */
+.sb-stats { max-height: 440px; padding-bottom: 10px; }
+.sb-stats .big { margin-bottom: 0; }
+.sb-counts { margin: 4px 0; }
+.sb-plate5, .sb-road5 { grid-template-rows: repeat(5, 26px); gap: 1px; padding: 4px; }
+.sb-plate5::before { top: 17px; }
+.sb-plate5::after { top: 11px; }
+.sb-road5 { background-size: calc((100% - 8px) / 20) 27px; background-position: 4px 4px; }
+.sb-nb { width: 24px; height: 24px; font-size: 11px; }
