@@ -145,7 +145,7 @@ window.GAME_CONFIG = {
     chipsPerWaveMin: 7,
     chipsPerWaveMax: 14
   }
-};
+},
 
 
   // ===== 7. MÀN HÌNH LOADING KHI VÀO GAME =====
