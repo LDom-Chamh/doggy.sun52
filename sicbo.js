@@ -7,17 +7,22 @@
   'use strict';
   const L = window.SicBoLogic;
   const H = window.SunHost;
+  const SYNC = window.SkyAceSync;
   const screen = document.getElementById('sicbo-screen');
   const stageEl = document.getElementById('sicbo-stage');
   if (!L || !H || !screen || !stageEl) return;
 
   // ---------- Cấu hình dễ chỉnh ----------
   const TS = Number(window.__SICBO_TS) > 0 ? Number(window.__SICBO_TS) : 1; // chỉ dùng khi test (tua nhanh)
+  const GCFG_SB = (window.GAME_CONFIG && window.GAME_CONFIG.sicbo) || {};
   const CFG = {
+    chipWaveSeconds: Number(GCFG_SB.chipWaveSeconds) > 0 ? Number(GCFG_SB.chipWaveSeconds) : 2,
+    chipsPerWaveMin: Math.max(1, Number(GCFG_SB.chipsPerWaveMin) || 4),
+    chipsPerWaveMax: Math.max(1, Number(GCFG_SB.chipsPerWaveMax) || 8),
     betMs: 35000,       // thời gian cược (luật: 35s)
-    shakeMs: 3600,      // lắc bát
-    nanWaitMs: 7000,    // chờ người chơi "nặn" (tự mở nếu quá thời gian)
-    revealMs: 3800,     // mở bát, hiện tổng
+    shakeMs: 4000,      // lắc bát
+    nanWaitMs: 12000,   // chờ người chơi "nặn" giống Tài Xỉu (tự mở nếu quá 12s)
+    revealMs: 4000,     // mở bát, hiện tổng
     payoutMs: 8000,     // trả thưởng / hiện kết quả
     bonusProb: 0.15,    // xác suất một ván có Thiềm Thử tặng thưởng
     minBet: 1000,
@@ -40,6 +45,14 @@
   const pick = arr => arr[Math.floor(rnd(arr.length))];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const die = (v, cls = '') => `<i class="sb-die ${cls}" data-v="${v}"></i>`;
+  function createTxDiceSvg(val) {
+    const pips = {
+      1: [[16, 16]], 2: [[9, 9], [23, 23]], 3: [[9, 9], [16, 16], [23, 23]],
+      4: [[9, 9], [23, 9], [9, 23], [23, 23]], 5: [[9, 9], [23, 9], [16, 16], [9, 23], [23, 23]],
+      6: [[9, 8], [23, 8], [9, 16], [23, 16], [9, 24], [23, 24]]
+    }[val] || [[16, 16]];
+    return `<svg viewBox="0 0 32 32" width="44" height="44"><rect x="1" y="1" width="30" height="30" rx="6" fill="#dc2626" stroke="#fca5a5" stroke-width="1.2"/>${pips.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.1" fill="#fff"/>`).join('')}</svg>`;
+  }
   const chipColor = amt => { let c = CHIP_COLOR[CHIPS[0]]; for (const v of CHIPS) if (amt >= v) c = CHIP_COLOR[v]; return c; };
   const randKey = (n = 24) => { const al = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; let s = ''; for (let i = 0; i < n; i++) s += al[Math.floor(rnd(al.length))]; return s; };
   /** Ảnh tùy chọn: có file trong assets/sicbo/ thì phủ lên bản vẽ dự phòng, không có thì giữ bản dự phòng. */
@@ -53,7 +66,7 @@
     store.seq = store.seq || (1000000 + rndInt(0, 899999));
     store.hist = Array.isArray(store.hist) ? store.hist : [];
     store.mine = Array.isArray(store.mine) ? store.mine : [];
-    store.nan = !!store.nan; store.lowfx = !!store.lowfx;
+    store.nan = typeof store.nan === 'boolean' ? store.nan : true; store.lowfx = !!store.lowfx;
     if (!store.hist.length) {            // làm sẵn lịch sử để thống kê không trống rỗng
       for (let i = CFG.seedRounds; i >= 1; i--) {
         const d = [rndInt(1, 6), rndInt(1, 6), rndInt(1, 6)];
@@ -128,8 +141,13 @@
       <div class="sb-fx" id="sb-fx">
         <div class="sb-minivase" id="sb-minivase">${skin('vase.png', SVG_MINIVASE)}</div>
         <div class="sb-vase" id="sb-vase"><div class="in">${skin('vase.png', SVG_VASE)}</div></div>
-        <div class="sb-hint">Chạm vào bát để mở</div>
-        <div class="sb-plate" id="sb-plate"><div class="glow"></div><div class="disc">${''}</div><div class="in" id="sb-plate-in"></div><div class="dices" id="sb-dices"></div></div>
+        <div class="sb-tx-bowl" id="sb-tx-bowl">
+          <div class="sb-tx-dice-group" id="sb-tx-dice-group"></div>
+          <div class="sb-tx-lid hidden" id="sb-tx-lid" title="Kéo nắp để nặn từng viên xúc xắc">
+            <div class="sb-tx-lid-inner"></div>
+          </div>
+        </div>
+        <div class="sb-hint">Kéo bát để nặn từng viên xúc xắc!</div>
         <div class="sb-banner" id="sb-banner"></div>
         <div class="sb-toadcall" id="sb-toadcall"></div>
       </div>`;
@@ -163,10 +181,12 @@
           </div>
         </div>
         <div class="sb-top-center">
-          <div class="sb-status" id="sb-status" role="status">CHỜ CƯỢC</div>
+          <div class="sb-status-wrap">
+            <div class="sb-status" id="sb-status" role="status">CHỜ CƯỢC</div>
+            <div class="sb-timer" id="sb-timer"><svg viewBox="0 0 50 50"><circle class="trk" cx="25" cy="25" r="21" fill="none"/><circle class="bar" id="sb-ring" cx="25" cy="25" r="21" fill="none" stroke-dasharray="131.95" stroke-dashoffset="0"/></svg><span class="sb-timer-num" id="sb-timer-num">0</span></div>
+          </div>
           <div class="sb-toad">${skin('toad.png', SVG_TOAD)}</div>
-          <div class="sb-timer" id="sb-timer"><svg viewBox="0 0 50 50"><circle class="trk" cx="25" cy="25" r="21" fill="none"/><circle class="bar" id="sb-ring" cx="25" cy="25" r="21" fill="none" stroke-dasharray="131.95" stroke-dashoffset="0"/></svg><span class="sb-timer-num" id="sb-timer-num">0</span></div>
-          <button type="button" class="sb-nan" id="sb-nan" aria-pressed="false" aria-label="Bật tắt nặn bài" title="Nặn bài">${ico.hand}</button>
+          <button type="button" class="sb-nan" id="sb-nan" aria-pressed="true" aria-label="Bật tắt nặn bài" title="Nặn bài">${ico.hand}</button>
         </div>
         <div class="sb-top-right">
           <div class="sb-road" id="sb-road-box" role="button" tabindex="0" aria-label="Soi cầu: xem thống kê các phiên trước" title="Bấm để soi cầu">
@@ -244,7 +264,7 @@
   function rulesHTML() {
     return `<div class="sb-scroll" id="sb-rules-body" style="max-height:372px">
       <h3>CÁCH ĐẶT CƯỢC</h3>
-      <ul><li>Chạm vào <b>tụ</b> muốn cược. <span class="warn">Lưu ý:</span> đã chạm thì không thể hoàn tác.</li><li>Chọn mệnh giá chip muốn cược ở thanh dưới.</li><li><b>Lặp lại</b>: đặt lại cách cược của ván trước. <b>x2</b>: nhân đôi tiền trên tất cả các tụ đã cược.</li><li>Biểu tượng bàn tay: bật/tắt tính năng <b>nặn</b> (tự tay mở bát).</li><li>Số tiền cược không thành công sẽ được <span class="green">hoàn lại</span> vào ví.</li></ul>
+      <ul><li>Chạm vào <b>tụ</b> muốn cược. <span class="warn">Lưu ý:</span> đã chạm thì không thể hoàn tác.</li><li>Chọn mệnh giá chip muốn cược ở thanh dưới.</li><li><b>Lặp lại</b>: đặt lại cách cược của ván trước. <b>x2</b>: nhân đôi tiền trên tất cả các tụ đã cược.</li><li>Biểu tượng bàn tay: bật/tắt tính năng <b>nặn</b> (kéo bát để soi từng viên xúc xắc giống Tài Xỉu).</li><li>Số tiền cược không thành công sẽ được <span class="green">hoàn lại</span> vào ví.</li></ul>
       <h3>TỤ CƯỢC</h3>
       <div class="sb-grid2">
         <div><h4><span class="warn">Tài</span>/<span style="color:#6fc2ff">Xỉu</span> - 1 ăn 2</h4><ul><li>Tài: tổng 3 mặt xúc xắc từ 11 - 17 điểm.</li><li>Xỉu: tổng 3 mặt xúc xắc từ 4 - 10 điểm.</li></ul></div>
@@ -344,20 +364,47 @@
   const denomFor = amt => { let d = CHIPS[0]; for (const v of CHIPS) if (amt >= v) d = v; return d; };
   // Ruột chip: màu dự phòng, có ảnh chip trong assets/sicbo/ thì tự phủ lên
   const chipFace = amt => `<img src="assets/sicbo/chip-${short(denomFor(amt)).toLowerCase()}.png" alt="" onload="this.parentNode.classList.add('img')" onerror="this.remove()">`;
-  const chipPos = key => { const c = cellEl(key); return { l: 6 + rnd(Math.max(8, (c ? c.clientWidth : 60) - 32)), t: 6 + rnd(Math.max(8, (c ? c.clientHeight : 50) - 32)) }; };
+  let lastChipSfx = 0;
+  const playChipSfx = () => { const now = performance.now(); if (now - lastChipSfx >= 75) { lastChipSfx = now; H.playChipSound(); } };
+  const gauss = () => (rnd(1) + rnd(1)) / 2; // phân bố tụ về tâm, tránh rải rác sát mép ô
+  const chipMaxFor = key => (key === 'tai' || key === 'xiu') ? 36 : (key === 'le' || key === 'chan' || key === 'bao' || key.startsWith('sum') || key.startsWith('face')) ? 20 : 12;
+  const chipPos = key => {
+    const c = cellEl(key);
+    const w = c ? c.clientWidth : 60;
+    const h = c ? c.clientHeight : 50;
+    const chipSize = 18;
+    if (key === 'tai' || key === 'xiu') {
+      // Dồn thành cụm dày đẹp ở nửa dưới ô Tài/Xỉu để không che chữ lớn
+      const pileX = (rnd(1) < 0.5 ? 0.34 : 0.66) * w;
+      const l = pileX + (gauss() - 0.5) * Math.min(48, w * 0.42) - chipSize / 2;
+      const t = h * 0.72 + (gauss() - 0.5) * Math.min(26, h * 0.28) - chipSize / 2;
+      return { l: Math.max(4, Math.min(w - chipSize - 4, l)), t: Math.max(h * 0.42, Math.min(h - chipSize - 4, t)) };
+    }
+    if (key === 'le' || key === 'chan') {
+      const l = w * 0.5 + (gauss() - 0.5) * Math.min(48, w * 0.48) - chipSize / 2;
+      const t = h * 0.55 + (gauss() - 0.5) * Math.min(12, h * 0.28) - chipSize / 2;
+      return { l: Math.max(4, Math.min(w - chipSize - 4, l)), t: Math.max(2, Math.min(h - chipSize - 2, t)) };
+    }
+    const l = w * 0.5 + (gauss() - 0.5) * Math.max(8, w * 0.38) - chipSize / 2;
+    const t = h * 0.56 + (gauss() - 0.5) * Math.max(8, h * 0.36) - chipSize / 2;
+    return { l: Math.max(3, Math.min(w - chipSize - 3, l)), t: Math.max(3, Math.min(h - chipSize - 3, t)) };
+  };
   function addBotChip(key, amt, pos) {
     const c = cellEl(key); if (!c) return;
-    const n = (S.botChipCount[key] = (S.botChipCount[key] || 0) + 1);
-    if (n > 7) return;
+    const wrap = $('.sb-chips', c); if (!wrap) return;
+    const max = chipMaxFor(key);
+    S.botChipCount[key] = (S.botChipCount[key] || 0) + 1;
+    // Khi đầy thì thay thế chip cũ nhất để bàn luôn sinh động nhưng không nặng máy
+    while (wrap.children.length >= max) wrap.firstElementChild.remove();
     const ch = document.createElement('i'); ch.className = 'sb-bchip';
     ch.style.setProperty('--c', chipColor(amt)); ch.innerHTML = chipFace(amt);
     const q = pos || chipPos(key); ch.style.left = q.l + 'px'; ch.style.top = q.t + 'px';
-    $('.sb-chips', c).appendChild(ch);
+    wrap.appendChild(ch);
   }
   /** Chip bay từ avatar người chơi (hoặc nút "đang online") tới ô cược, xong mới tính vào ô + phát tiếng chip. */
   function flyChip(srcEl, key, amt, pos, onLand) {
     const cell = cellEl(key); const layer = $('#sb-fly');
-    if (!srcEl || !cell || !layer || !layer.animate) { if (onLand) onLand(); return; }
+    if (!srcEl || !cell || !layer || !layer.animate || layer.children.length >= 48) { if (onLand) onLand(); return; }
     const sr = srcEl.getBoundingClientRect(), cr = cell.getBoundingClientRect(), st = stageEl.getBoundingClientRect(), k = stageCtl.scale || 1;
     const ax = (sr.left - st.left + sr.width / 2) / k, ay = (sr.top - st.top + sr.height / 2) / k;
     const tx = (cr.left - st.left) / k + pos.l + 10, ty = (cr.top - st.top) / k + pos.t + 10;
@@ -397,8 +444,37 @@
   }
   function startLoop() { stopLoop(); S.tickTimer = setInterval(tick, 120); }
   function stopLoop() { clearInterval(S.tickTimer); clearTimeout(S.botTimer); clearInterval(S.shakeTimer); clearTimeout(S.nanTimer); }
+  const isSynced = () => !!(SYNC && SYNC.isConfigured && SYNC.state && SYNC.state.ready && typeof SYNC.getCurrentSicboState === 'function');
+  function resetVaseTransform(showLid = false) {
+    const lid = $('#sb-tx-lid');
+    if (!lid) return;
+    lidState.dragging = false; lidState.x = 0; lidState.y = 0; lidState.vx = 0; lidState.vy = 0;
+    lid.style.transition = 'none';
+    lid.style.transform = 'translate3d(0, 0, 0)';
+    lid.style.opacity = '1';
+    lid.classList.toggle('hidden', !showLid);
+  }
+
   function tick() {
     if (!S.active) return;
+    if (isSynced()) {
+      const ss = SYNC.getCurrentSicboState();
+      if (!S.round || S.round.id !== ss.roundId) {
+        startRound(ss);
+        return;
+      }
+      S.phaseStart = performance.now() - ss.phaseElapsedMs;
+      S.phaseEnd = performance.now() + ss.phaseRemainingMs;
+      updateTimer();
+      if (ss.phase !== S.phase) {
+        if (ss.phase === 'bet' && S.phase === 'shake') beginBetting(ss);
+        else if (ss.phase === 'nan' && S.phase !== 'reveal') closeBets(ss);
+        else if (ss.phase === 'reveal') reveal(ss);
+        else if (ss.phase === 'payout') payout(ss);
+        else if (ss.phase === 'bet') beginBetting(ss);
+      }
+      return;
+    }
     updateTimer();
     if (performance.now() < S.phaseEnd) return;
     if (S.phase === 'shake') beginBetting();
@@ -408,31 +484,52 @@
     else if (S.phase === 'payout') startRound();
   }
 
-  function startRound() {
+  function startRound(syncState) {
     $$('.sb-cell').forEach(c => { c.classList.remove('sb-win'); $('.sb-chips', c).innerHTML = ''; $('.sb-bonus', c).classList.remove('on'); $('.sb-mine', c).classList.remove('on'); c.disabled = true; });
     $('#sb-fly').innerHTML = '';
     $('#sb-board').classList.remove('sb-settled');
     stageEl.classList.remove('sb-bonus-on');
     $('#sb-banner').classList.remove('on'); $('#sb-toadcall').classList.remove('on');
+    resetVaseTransform();
     S.bets = {}; S.pool = {}; S.botChipCount = {}; S.bonus = null; S.settled = false; S.counted = false; S.lastKeyShown = false;
-    store.seq += 1;
-    const dice = [rndInt(1, 6), rndInt(1, 6), rndInt(1, 6)];
-    const key = dice.join('-') + '|' + randKey();
-    S.round = { id: store.seq, dice, key, md5: L.md5(key) };
+    let id, dice, key;
+    if (syncState) {
+      id = syncState.roundId; dice = syncState.dice; key = syncState.key;
+      store.seq = id;
+    } else {
+      store.seq += 1;
+      id = store.seq;
+      dice = [rndInt(1, 6), rndInt(1, 6), rndInt(1, 6)];
+      key = dice.join('-') + '|' + randKey();
+    }
+    S.round = { id, dice, key, md5: L.md5(key) };
     saveStore();
     $('#sb-phien').textContent = '#' + S.round.id;
+    renderPools(); renderChips(); renderActions(); renderAccount();
+    if (syncState && syncState.phase !== 'shake') {
+      S.phaseStart = performance.now() - syncState.phaseElapsedMs;
+      S.phaseEnd = performance.now() + syncState.phaseRemainingMs;
+      if (syncState.phase === 'bet') beginBetting(syncState);
+      else if (syncState.phase === 'nan') closeBets(syncState);
+      else if (syncState.phase === 'reveal') reveal(syncState);
+      else if (syncState.phase === 'payout') payout(syncState);
+      return;
+    }
     // Xúc xắc được LẮC NGAY ĐẦU VÁN: lắc xong úp bát xuống, để đó trong lúc mọi người cược, hết giờ cược mới mở
     setStatus('ĐANG LẮC'); setPhase('shake', CFG.shakeMs);
-    renderPools(); renderChips(); renderActions(); renderAccount(); updateTimer();
+    if (syncState) { S.phaseStart = performance.now() - syncState.phaseElapsedMs; S.phaseEnd = performance.now() + syncState.phaseRemainingMs; }
+    updateTimer();
     H.playDiceRollSound(CFG.shakeMs * TS / 1000);
   }
 
-  function beginBetting() {
-    H.playDiceLandSound();                              // bát úp xuống bàn
+  function beginBetting(syncState) {
+    if (!syncState || syncState.phaseElapsedMs < 1500) H.playDiceLandSound(); // bát úp xuống bàn
+    resetVaseTransform();
     $$('.sb-cell').forEach(c => { c.disabled = false; });
     $('#sb-hash').innerHTML = `<span class="k">MD5:</span><span class="k-md5">${S.round.md5}</span>`;
     setStatus('CHỜ CƯỢC'); setPhase('bet', CFG.betMs);
-    renderActions(); updateTimer(); scheduleBots();
+    if (syncState) { S.phaseStart = performance.now() - syncState.phaseElapsedMs; S.phaseEnd = performance.now() + syncState.phaseRemainingMs; }
+    renderActions(); updateTimer(); scheduleBots(true);
   }
 
   const BOT_W = (() => {
@@ -447,42 +544,66 @@
   const BOT_CHIP_TOTAL = BOT_CHIP_W.reduce((s, x) => s + x[1], 0);
   function weighted(list, total) { let r = rnd(total); for (const [v, w] of list) { if ((r -= w) < 0) return v; } return list[0][0]; }
 
-  /** Một bot đặt chip: người chơi trên ghế ném chip, còn "đang online" là các bot nhỏ lẻ ném chip nhỏ. */
+  /** Một bot đặt chip: mô phỏng bàn đông hơn 900 người chơi (từ ghế + nút online). */
   function botBet() {
-    const small = rnd(1) < 0.3;
+    if (!S.active || S.phase !== 'bet' || !S.round) return;
+    const small = rnd(1) < 0.62;
     const key = weighted(BOT_W, BOT_TOTAL_W);
-    const amt = small ? pick([1e3, 1e3, 5e3, 5e3, 1e4]) : weighted(BOT_CHIP_W, BOT_CHIP_TOTAL);
+    const amt = small ? pick([1e3, 1e3, 5e3, 5e3, 1e4, 1e4, 5e4]) : weighted(BOT_CHIP_W, BOT_CHIP_TOTAL);
     const seats = $$('.sb-player:not(.me)');
-    const src = small ? $('#sb-online') : $('.sb-avatar', pick(seats));
+    const src = (small || !seats.length) ? $('#sb-online') : $('.sb-avatar', pick(seats));
     const pos = chipPos(key); const rid = S.round.id;
     flyChip(src, key, amt, pos, () => {
-      if (!S.active || !S.round || S.round.id !== rid) return;     // ván đã qua thì bỏ
-      S.pool[key] = (S.pool[key] || 0) + amt; addBotChip(key, amt, pos); renderPools(); H.playChipSound();
+      if (!S.active || !S.round || S.round.id !== rid) return;
+      S.pool[key] = (S.pool[key] || 0) + amt; addBotChip(key, amt, pos); renderPools(); playChipSfx();
     });
   }
-  function scheduleBots() {
+  function scheduleBots(burstStart) {
     clearTimeout(S.botTimer);
+    const waveMs = Math.max(0.25, CFG.chipWaveSeconds) * 1000 * TS;
+    const minN = Math.min(CFG.chipsPerWaveMin, CFG.chipsPerWaveMax);
+    const maxN = Math.max(CFG.chipsPerWaveMin, CFG.chipsPerWaveMax);
+    const fireWave = () => {
+      if (!S.active || S.phase !== 'bet') return;
+      const n = rndInt(minN, maxN);
+      for (let i = 0; i < n; i++) setTimeout(botBet, i * 55 * TS);
+    };
+    if (burstStart) fireWave();
     const step = () => {
       if (!S.active || S.phase !== 'bet') return;
-      const n = rndInt(1, 3);
-      for (let i = 0; i < n; i++) setTimeout(botBet, i * 90 * TS);
-      S.botTimer = setTimeout(step, (320 + rnd(780)) * TS);
+      fireWave();
+      S.botTimer = setTimeout(step, waveMs);
     };
-    S.botTimer = setTimeout(step, 400 * TS);
+    S.botTimer = setTimeout(step, waveMs);
   }
 
-  function closeBets() {
+  function closeBets(syncState) {
     clearTimeout(S.botTimer);
     $$('.sb-cell').forEach(c => { c.disabled = true; });
-    S.bonus = L.rollBonus(() => rnd(1), CFG.bonusProb);     // Thiềm Thử chọn sau khi đóng cược, độc lập với xúc xắc
-    if (store.nan) { setStatus('NẶN BÀI'); setPhase('nan', CFG.nanWaitMs); }
-    else reveal();
+    if (isSynced()) {
+      let bi = 0; S.bonus = L.rollBonus(() => SYNC.seededRand(`sb:${S.round.id}:bonus:${bi++}`), CFG.bonusProb);
+    } else {
+      S.bonus = L.rollBonus(() => rnd(1), CFG.bonusProb);     // Thiềm Thử chọn sau khi đóng cược, độc lập với xúc xắc
+    }
+    resetVaseTransform();
+    if (store.nan) {
+      // Nặn bát top-down giống hệt Tài Xỉu: hiện 3 viên xúc xắc đỏ-trắng dưới nắp bát màu vase
+      $('#sb-tx-dice-group').innerHTML = S.round.dice.map(v => createTxDiceSvg(v)).join('');
+      resetVaseTransform(true);
+      setStatus('NẶN BÀI'); setPhase('nan', CFG.nanWaitMs);
+      if (syncState) { S.phaseStart = performance.now() - syncState.phaseElapsedMs; S.phaseEnd = performance.now() + syncState.phaseRemainingMs; }
+      toast('Kéo bát để nặn từng viên xúc xắc!');
+    } else reveal(syncState);
   }
 
-  function reveal() {
+  function reveal(syncState) {
+    if (S.phase === 'reveal' && syncState) return;
+    resetVaseTransform();
     setStatus('MỞ BÁT'); setPhase('reveal', CFG.revealMs);
+    if (syncState) { S.phaseStart = performance.now() - syncState.phaseElapsedMs; S.phaseEnd = performance.now() + syncState.phaseRemainingMs; }
     const r = S.round; const cls = L.classify(r.dice); const sum = r.dice[0] + r.dice[1] + r.dice[2];
-    $('#sb-dices').innerHTML = r.dice.map(v => die(v, 'tx')).join('');
+    $('#sb-tx-dice-group').innerHTML = r.dice.map(v => createTxDiceSvg(v)).join('');
+    resetVaseTransform(false);
     const bn = $('#sb-banner');
     bn.innerHTML = cls === 'bao' ? `<span class="b">BÃO ${r.dice[0]}</span>` : `${sum} - <span class="${cls === 'tai' ? 't' : 'x'}">${cls === 'tai' ? 'Tài' : 'Xỉu'}</span>`;
     bn.classList.add('on');
@@ -515,8 +636,9 @@
     return res;
   }
 
-  function payout() {
+  function payout(syncState) {
     setStatus('TRẢ THƯỞNG'); setPhase('payout', CFG.payoutMs);
+    if (syncState) { S.phaseStart = performance.now() - syncState.phaseElapsedMs; S.phaseEnd = performance.now() + syncState.phaseRemainingMs; }
     const res = settleRound(false);
     const win = res ? res.win : L.evaluate(S.round.dice);
     Object.keys(win).forEach(k => { const c = cellEl(k); if (c) c.classList.add('sb-win'); });
@@ -566,6 +688,7 @@
     if (H.userState.balance < amt) { toast('Số dư không đủ', 'err'); return false; }
     H.userState.balance -= amt; S.bets[key] = cur + amt;
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
+    if (isSynced()) SYNC.broadcastSicboBet(S.round.id, key, amt);
     H.syncBalanceAndStats();
     throwMyChip(key, amt);
     renderMine(key); renderChips(); renderActions(); renderAccount(); ensureAffordableChip(); renderChips();
@@ -676,7 +799,7 @@
   }
   function openSettings() {
     const row = (id, t, d, on) => `<div class="sb-setrow"><div>${t}<small>${d}</small></div><button type="button" class="sb-switch" role="switch" id="${id}" aria-checked="${on}" aria-label="${t}"></button></div>`;
-    const m = openModal('set', 'CÀI ĐẶT', `<div class="sb-scroll">${row('sw-sound', 'Âm thanh', 'Bật/tắt hiệu ứng âm thanh toàn game', !!H.userState.soundOn)}${row('sw-nan', 'Nặn bài', 'Tự tay chạm vào bát để mở', store.nan)}${row('sw-lowfx', 'Hiệu ứng nhẹ', 'Giảm chớp sáng, phù hợp máy yếu', store.lowfx)}</div>`, true);
+    const m = openModal('set', 'CÀI ĐẶT', `<div class="sb-scroll">${row('sw-sound', 'Âm thanh', 'Bật/tắt hiệu ứng âm thanh toàn game', !!H.userState.soundOn)}${row('sw-nan', 'Nặn bài', 'Kéo bát để soi từng viên xúc xắc giống Tài Xỉu', store.nan)}${row('sw-lowfx', 'Hiệu ứng nhẹ', 'Giảm chớp sáng, phù hợp máy yếu', store.lowfx)}</div>`, true);
     const bind = (id, fn) => $('#' + id, m).addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-checked') !== 'true'; e.currentTarget.setAttribute('aria-checked', on); fn(on); });
     bind('sw-sound', on => { H.userState.soundOn = on; H.saveState(); });
     bind('sw-nan', on => { store.nan = on; saveStore(); applyToggles(); });
@@ -718,8 +841,23 @@
     H.fitMiniStage(stageCtl);
     H.syncBalanceAndStats(true);
     renderAccount(); renderRoad(); ensureAffordableChip(); renderChips(); applyToggles();
-    startChat(); startLoop(); startRound();
-    $('#sb-online').textContent = String(rndInt(860, 960));
+    if (isSynced()) {
+      const ss = SYNC.getCurrentSicboState();
+      const hist = SYNC.getSicboHistory(ss.roundId, 120);
+      store.hist = hist.map(h => ({ id: h.id, d: h.d, k: h.k, h: L.md5(h.k) }));
+      renderRoad();
+      SYNC.joinSicboPoolChannel(ev => {
+        if (!S.active || !S.round || ev.roundId !== S.round.id || !ev.key || !ev.amount) return;
+        S.pool[ev.key] = (S.pool[ev.key] || 0) + ev.amount;
+        renderPools();
+        const pos = chipPos(ev.key);
+        flyChip($('#sb-online'), ev.key, ev.amount, pos, () => { addBotChip(ev.key, ev.amount, pos); playChipSfx(); });
+      });
+      startChat(); startLoop(); startRound(ss);
+    } else {
+      startChat(); startLoop(); startRound();
+    }
+    $('#sb-online').textContent = String(rndInt(902, 985));
   }
   function exit() {
     // Rời bàn: đang cược thì hoàn tiền; đã khóa cược thì tính kết quả luôn để không mất tiền oan
@@ -747,8 +885,57 @@
   $('#sb-chip-next').addEventListener('click', () => { S.chipOff = Math.min(CHIPS.length - WIN_PER_VIEW, S.chipOff + 1); renderChips(); });
   $('#sb-repeat').addEventListener('click', repeatBets);
   $('#sb-double').addEventListener('click', doubleBets);
-  $('#sb-nan').addEventListener('click', () => { store.nan = !store.nan; saveStore(); applyToggles(); toast(store.nan ? 'Đã bật nặn bài: chạm vào bát để mở' : 'Đã tắt nặn bài'); });
-  $('#sb-vase').addEventListener('click', () => { if (S.phase === 'nan') reveal(); });
+  $('#sb-nan').addEventListener('click', () => { store.nan = !store.nan; saveStore(); applyToggles(); toast(store.nan ? 'Đã bật nặn bài: kéo bát để nặn từng viên xúc xắc' : 'Đã tắt nặn bài'); });
+
+  // Cơ chế nặn bát top-down Y ĐÚC Tài Xỉu (kéo để soi từng viên xúc xắc, hất/kéo > 68px để mở)
+  const lidState = { dragging: false, x: 0, y: 0, startX: 0, startY: 0, vx: 0, vy: 0, lastT: 0 };
+  const txLidEl = $('#sb-tx-lid');
+  txLidEl.addEventListener('pointerdown', e => {
+    if (S.phase !== 'nan') return;
+    e.preventDefault();
+    const sc = stageCtl.scale || 1;
+    lidState.dragging = true;
+    lidState.startX = e.clientX / sc - lidState.x;
+    lidState.startY = e.clientY / sc - lidState.y;
+    lidState.lastT = performance.now();
+    lidState.vx = 0; lidState.vy = 0;
+    txLidEl.style.transition = 'none';
+    try { txLidEl.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  txLidEl.addEventListener('pointermove', e => {
+    if (!lidState.dragging || S.phase !== 'nan') return;
+    const sc = stageCtl.scale || 1;
+    const now = performance.now(), dt = Math.max(8, now - lidState.lastT);
+    const nx = e.clientX / sc - lidState.startX;
+    const ny = e.clientY / sc - lidState.startY;
+    lidState.vx = ((nx - lidState.x) / dt) * 1000;
+    lidState.vy = ((ny - lidState.y) / dt) * 1000;
+    lidState.x = nx; lidState.y = ny; lidState.lastT = now;
+    txLidEl.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+  });
+  const endLidDrag = e => {
+    if (!lidState.dragging) return;
+    lidState.dragging = false;
+    try { txLidEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    const projX = lidState.x + (lidState.vx / 1000) * 99;
+    const projY = lidState.y + (lidState.vy / 1000) * 99;
+    if (Math.hypot(projX, projY) > 68) {
+      txLidEl.style.transition = 'transform 260ms ease, opacity 220ms ease';
+      txLidEl.style.transform = `translate3d(${projX * 1.4}px, ${projY * 1.4}px, 0)`;
+      txLidEl.style.opacity = '0';
+      setTimeout(() => {
+        txLidEl.classList.add('hidden');
+        txLidEl.style.opacity = '1';
+        if (S.phase === 'nan') reveal();
+      }, 220);
+    } else {
+      lidState.x = 0; lidState.y = 0;
+      txLidEl.style.transition = 'transform 320ms ease';
+      txLidEl.style.transform = 'translate3d(0, 0, 0)';
+    }
+  };
+  txLidEl.addEventListener('pointerup', endLidDrag);
+  txLidEl.addEventListener('pointercancel', endLidDrag);
   $('#sb-copy').addEventListener('click', () => {
     if (S.phase === 'shake' || !S.round) return toast('Đang lắc xúc xắc, chưa có mã MD5');
     const txt = S.lastKeyShown ? S.round.key : S.round.md5;
