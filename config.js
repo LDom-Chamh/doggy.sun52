@@ -142,7 +142,7 @@ window.GAME_CONFIG = {
     // Tăng lên nếu thấy lag trên máy yếu (mặc định: 2 giây/đợt)
     chipWaveSeconds: 2,
     // Số chip bot bay trong mỗi đợt
-    chipsPerWaveMin: 10,
-    chipsPerWaveMax: 15
+    chipsPerWaveMin: 7,
+    chipsPerWaveMax: 14
   }
 };
