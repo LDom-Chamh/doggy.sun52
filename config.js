@@ -146,3 +146,11 @@ window.GAME_CONFIG = {
     chipsPerWaveMax: 14
   }
 };
+
+
+  // ===== 7. MÀN HÌNH LOADING KHI VÀO GAME =====
+  loader: {
+    enabled: true,
+    durationMs: 2500   // Thời gian chiếu loading (2500 = 2.5 giây)
+  }
+};
