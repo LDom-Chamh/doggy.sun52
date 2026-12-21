@@ -160,16 +160,16 @@
   const seatState = { me: -1, peers: {}, joinedAt: 0 };
 
   function getMyVipNumber() {
-    const raw = String(H.getLevelBadge ? H.getLevelBadge() : '').trim();
-    const m = raw.match(/\d+/);
-    if (m) return m[0];
-    if (raw && raw.toUpperCase() !== 'G') return raw;
-    return '1';
+    const bets = Number((H.userState && H.userState.totalBets) || 0);
+    return String(Math.min(9, Math.max(0, Math.floor(bets / 20))));
   }
 
+  function sanitizeVipNumber(vip) {
+    const m = String(vip == null ? '' : vip).match(/\d+/);
+    return m ? m[0] : '0';
+  }
   function formatVipLabel(vip) {
-    const s = String(vip || '1').trim();
-    return /^vip/i.test(s) ? s : ('Vip ' + s);
+    return 'Vip ' + sanitizeVipNumber(vip);
   }
 
   function getMyPresenceInfo() {
@@ -212,8 +212,8 @@
     const peer = seatState.peers[i];
     if (peer) {
       const name = peer.name || 'Khách';
-      const vipTxt = peer.vip || '1';
-      return `<div class="sb-avatar" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)"><span class="ini">${esc(name[0].toUpperCase())}</span></div><span class="sb-lvl sb-lvl-real" title="${esc(formatVipLabel(vipTxt))}">${esc(vipTxt)}</span><div class="sb-pname real">${esc(name)}</div><div class="sb-pbal"><i>$</i><span>${short(peer.balance || 0)}</span></div><div class="sb-realtag">VIP ${esc(vipTxt)}</div>`;
+      const vipTxt = sanitizeVipNumber(peer.vip);
+      return `<div class="sb-avatar" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)"><span class="ini">${esc(name[0].toUpperCase())}</span></div><span class="sb-lvl sb-lvl-real" title="VIP ${esc(vipTxt)}">${esc(vipTxt)}</span><div class="sb-pname real">${esc(name)}</div><div class="sb-pbal"><i>$</i><span>${short(peer.balance || 0)}</span></div><div class="sb-realtag">VIP ${esc(vipTxt)}</div>`;
     }
     const b = BOTS[i];
     return `${avatarHTML(i + 1, b.n)}<div class="sb-pname">${esc(b.n)}</div><div class="sb-pbal"><i>$</i><span>${short(b.bal)}</span></div>`;
