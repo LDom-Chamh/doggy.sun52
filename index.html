@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="sicbo.css?v=4" />
   <link rel="stylesheet" href="game-loader.css?v=1" />
+  <link rel="stylesheet" href="announcements.css?v=1" />
 </head>
 <body>
   <!-- ==================== NÚT FULL MÀN HÌNH DÙNG CHUNG (RÌA GIỮA CÁNH TRÁI) ==================== -->
@@ -103,6 +104,14 @@
       </nav>
 
       <div class="lobby-top-actions">
+        <button id="btn-lobby-announcements" class="gold-circle-btn ann-bell-btn" title="Thông báo" aria-label="Thông báo">
+          <span class="ann-bell-dot"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </button>
+
         <button id="btn-top-leaderboard" class="gold-circle-btn" title="Bảng xếp hạng">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
@@ -1590,12 +1599,13 @@
     </div>
   </div>
 
-  <script src="config.js?v=3"></script>
+  <script src="config.js?v=4"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-sync.js?v=3"></script>
   <script src="app.js"></script>
   <script src="sicbo-logic.js"></script>
   <script src="sicbo.js?v=3"></script>
   <script src="game-loader.js?v=1"></script>
+  <script src="announcements.js?v=1"></script>
 </body>
 </html>
