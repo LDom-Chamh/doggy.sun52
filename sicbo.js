@@ -154,19 +154,103 @@
   }
 
   const avatarHTML = (i, name) => `<div class="sb-avatar" style="background:hsl(${(i * 57) % 360} 55% 32%)"><span class="ini">${esc(name[0].toUpperCase())}</span><img src="assets/sicbo/avatar-${i}.jpg" alt="" onerror="this.remove()"></div>`;
-  // 6 ghế quanh bàn. Người chơi thật vào bàn sẽ ngồi thế chỗ một bot, 5 ghế còn lại là bot.
-  const seatState = { me: -1 };
+  // 6 ghế quanh bàn. Người chơi thật cùng vào bàn sẽ thấy nhau ngồi trên ghế; ghế trống còn lại là bot.
+  const myClientId = 'sb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const seenJoinIds = new Set();
+  const seatState = { me: -1, peers: {}, joinedAt: 0 };
+
+  function getMyVipNumber() {
+    const raw = String(H.getLevelBadge ? H.getLevelBadge() : '').trim();
+    const m = raw.match(/\d+/);
+    if (m) return m[0];
+    if (raw && raw.toUpperCase() !== 'G') return raw;
+    return '1';
+  }
+
+  function formatVipLabel(vip) {
+    const s = String(vip || '1').trim();
+    return /^vip/i.test(s) ? s : ('Vip ' + s);
+  }
+
+  function getMyPresenceInfo() {
+    return {
+      clientId: myClientId,
+      name: H.getUsername() || 'Khách',
+      vip: getMyVipNumber(),
+      balance: Math.round(H.userState.balance || 0),
+      seat: seatState.me,
+      joinedAt: seatState.joinedAt || Date.now()
+    };
+  }
+
+  function assignPeerSeats(players) {
+    const next = {};
+    const used = new Set();
+    if (seatState.me >= 0) used.add(seatState.me);
+    const others = (Array.isArray(players) ? players : []).filter(p => p && p.clientId && p.clientId !== myClientId);
+    others.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    others.forEach(p => {
+      let s = (Number.isInteger(p.seat) && p.seat >= 0 && p.seat < BOTS.length && !used.has(p.seat)) ? p.seat : -1;
+      if (s === -1) {
+        for (let k = 0; k < BOTS.length; k++) {
+          if (!used.has(k)) { s = k; break; }
+        }
+      }
+      if (s >= 0) {
+        used.add(s);
+        next[s] = p;
+      }
+    });
+    seatState.peers = next;
+  }
+
   function seatInner(i) {
     if (i === seatState.me) {
       const name = H.getUsername() || 'Khách';
       return `<div class="sb-avatar" style="background:#7a3bd0"><span class="ini">${esc(name[0].toUpperCase())}</span><img src="assets/sicbo/avatar-me.jpg" alt="" onerror="this.remove()"></div><span class="sb-lvl" title="Cấp của bạn">${esc(H.getLevelBadge())}</span><div class="sb-pname me">${esc(name)}</div><div class="sb-pbal"><i>$</i><span>${short(H.userState.balance)}</span></div><div class="sb-youtag">BẠN</div>`;
+    }
+    const peer = seatState.peers[i];
+    if (peer) {
+      const name = peer.name || 'Khách';
+      const vipTxt = peer.vip || '1';
+      return `<div class="sb-avatar" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)"><span class="ini">${esc(name[0].toUpperCase())}</span></div><span class="sb-lvl sb-lvl-real" title="${esc(formatVipLabel(vipTxt))}">${esc(vipTxt)}</span><div class="sb-pname real">${esc(name)}</div><div class="sb-pbal"><i>$</i><span>${short(peer.balance || 0)}</span></div><div class="sb-realtag">VIP ${esc(vipTxt)}</div>`;
     }
     const b = BOTS[i];
     return `${avatarHTML(i + 1, b.n)}<div class="sb-pname">${esc(b.n)}</div><div class="sb-pbal"><i>$</i><span>${short(b.bal)}</span></div>`;
   }
   const seatHTML = i => `<div class="sb-player" data-seat="${i}">${seatInner(i)}</div>`;
   function renderSeats() {
-    $$('.sb-player').forEach(p => { const i = +p.dataset.seat; p.classList.toggle('me', i === seatState.me); p.innerHTML = seatInner(i); });
+    $$('.sb-player').forEach(p => {
+      const i = +p.dataset.seat;
+      const peer = seatState.peers[i];
+      p.classList.toggle('me', i === seatState.me);
+      p.classList.toggle('real', i !== seatState.me && !!peer);
+      if (peer && i !== seatState.me) p.dataset.clientId = peer.clientId;
+      else delete p.dataset.clientId;
+      p.innerHTML = seatInner(i);
+    });
+  }
+
+  function showJoinPopup(peer) {
+    if (!S.active || !peer || !peer.clientId || peer.clientId === myClientId) return;
+    const key = peer.clientId + ':' + (peer.joinedAt || '');
+    if (seenJoinIds.has(key)) return;
+    seenJoinIds.add(key);
+    if (seenJoinIds.size > 100) {
+      const first = seenJoinIds.values().next().value;
+      seenJoinIds.delete(first);
+    }
+    const stack = $('#sb-join-stack');
+    if (!stack) return;
+    const el = document.createElement('div');
+    el.className = 'sb-join-pop';
+    const vipText = formatVipLabel(peer.vip);
+    const nameSub = peer.name ? `<span class="sb-join-sub">${esc(peer.name)} vừa ngồi vào bàn</span>` : '';
+    el.innerHTML = `<span class="sb-join-ico">👑</span><span class="sb-join-txt"><b>Real player ${esc(vipText)} đã vào</b>${nameSub}</span>`;
+    stack.appendChild(el);
+    while (stack.children.length > 3) stack.firstElementChild.remove();
+    setTimeout(() => el.classList.add('out'), 2900);
+    setTimeout(() => el.remove(), 3400);
   }
 
   function buildStage() {
@@ -237,6 +321,7 @@
       </div>
       <div class="sb-chatpanel" id="sb-chat"><div class="head"><b>Trò chuyện</b><button type="button" id="sb-chat-close" aria-label="Thu vào">Thu vào ›</button></div><div class="msgs" id="sb-chat-msgs"></div><form id="sb-chat-form"><input id="sb-chat-in" maxlength="60" placeholder="Nhập tin nhắn..." autocomplete="off"><button type="submit">Gửi</button></form></div>
       <div class="sb-fly" id="sb-fly"></div>
+      <div class="sb-join-stack" id="sb-join-stack" aria-live="polite"></div>
       <div class="sb-toast" id="sb-toast" role="status" aria-live="polite"></div>
       <div id="sb-modals"></div>`;
   }
@@ -550,7 +635,7 @@
     const small = rnd(1) < 0.62;
     const key = weighted(BOT_W, BOT_TOTAL_W);
     const amt = small ? pick([1e3, 1e3, 5e3, 5e3, 1e4, 1e4, 5e4]) : weighted(BOT_CHIP_W, BOT_CHIP_TOTAL);
-    const seats = $$('.sb-player:not(.me)');
+    const seats = $$('.sb-player:not(.me):not(.real)');
     const src = (small || !seats.length) ? $('#sb-online') : $('.sb-avatar', pick(seats));
     const pos = chipPos(key); const rid = S.round.id;
     flyChip(src, key, amt, pos, () => {
@@ -670,7 +755,7 @@
       const b = document.createElement('div'); b.className = 'sb-bubble'; b.textContent = txt; b.style.animationDelay = (i * 160) + 'ms'; p.appendChild(b); setTimeout(() => b.remove(), 2800);
     });
     BOTS.forEach(b => { b.bal = Math.max(1e3, Math.round(b.bal * (0.93 + rnd(0.16)))); });
-    $$('.sb-player:not(.me)').forEach(p => { $('.sb-pbal span', p).textContent = short(BOTS[+p.dataset.seat].bal); });
+    $$('.sb-player:not(.me):not(.real)').forEach(p => { $('.sb-pbal span', p).textContent = short(BOTS[+p.dataset.seat].bal); });
     renderRoad(); renderChips(); renderActions(); renderAccount();
   }
 
@@ -688,7 +773,7 @@
     if (H.userState.balance < amt) { toast('Số dư không đủ', 'err'); return false; }
     H.userState.balance -= amt; S.bets[key] = cur + amt;
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
-    if (isSynced()) SYNC.broadcastSicboBet(S.round.id, key, amt);
+    if (isSynced()) { SYNC.broadcastSicboBet(S.round.id, key, amt, myClientId); if (SYNC.trackSicboPlayer) SYNC.trackSicboPlayer(getMyPresenceInfo()); }
     H.syncBalanceAndStats();
     throwMyChip(key, amt);
     renderMine(key); renderChips(); renderActions(); renderAccount(); ensureAffordableChip(); renderChips();
@@ -837,6 +922,8 @@
     screen.classList.add('active');
     S.active = true;
     seatState.me = rndInt(0, BOTS.length - 1);          // người thật vào bàn: ngồi thế chỗ một bot
+    seatState.peers = {};
+    seatState.joinedAt = Date.now();
     renderSeats();
     H.fitMiniStage(stageCtl);
     H.syncBalanceAndStats(true);
@@ -846,13 +933,45 @@
       const hist = SYNC.getSicboHistory(ss.roundId, 120);
       store.hist = hist.map(h => ({ id: h.id, d: h.d, k: h.k, h: L.md5(h.k) }));
       renderRoad();
-      SYNC.joinSicboPoolChannel(ev => {
-        if (!S.active || !S.round || ev.roundId !== S.round.id || !ev.key || !ev.amount) return;
-        S.pool[ev.key] = (S.pool[ev.key] || 0) + ev.amount;
-        renderPools();
-        const pos = chipPos(ev.key);
-        flyChip($('#sb-online'), ev.key, ev.amount, pos, () => { addBotChip(ev.key, ev.amount, pos); playChipSfx(); });
-      });
+      let initialSyncDone = false;
+      SYNC.joinSicboPoolChannel(
+        ev => {
+          if (!S.active || !S.round || ev.roundId !== S.round.id || !ev.key || !ev.amount) return;
+          S.pool[ev.key] = (S.pool[ev.key] || 0) + ev.amount;
+          renderPools();
+          const pos = chipPos(ev.key);
+          const peerSeat = ev.clientId ? stageEl.querySelector(`.sb-player[data-client-id="${ev.clientId}"] .sb-avatar`) : null;
+          flyChip(peerSeat || $('#sb-online'), ev.key, ev.amount, pos, () => { addBotChip(ev.key, ev.amount, pos); playChipSfx(); });
+        },
+        {
+          clientId: myClientId,
+          onJoin: peer => {
+            if (!S.active || !peer || peer.clientId === myClientId) return;
+            showJoinPopup(peer);
+            const cur = Object.values(seatState.peers);
+            if (!cur.some(x => x.clientId === peer.clientId)) {
+              cur.push(peer);
+              assignPeerSeats(cur);
+              renderSeats();
+            }
+          },
+          onPresence: players => {
+            if (!S.active) return;
+            const prevIds = new Set(Object.values(seatState.peers).map(x => x.clientId));
+            assignPeerSeats(players);
+            renderSeats();
+            if (initialSyncDone) {
+              Object.values(seatState.peers).forEach(p => {
+                if (!prevIds.has(p.clientId)) showJoinPopup(p);
+              });
+            }
+            initialSyncDone = true;
+          }
+        }
+      );
+      const myInfo = getMyPresenceInfo();
+      if (SYNC.trackSicboPlayer) SYNC.trackSicboPlayer(myInfo);
+      if (SYNC.broadcastSicboJoin) setTimeout(() => { if (S.active) SYNC.broadcastSicboJoin(getMyPresenceInfo()); }, 350);
       startChat(); startLoop(); startRound(ss);
     } else {
       startChat(); startLoop(); startRound();
@@ -869,7 +988,9 @@
     S.active = false; stopLoop(); stopChat(); closeModals();
     $('#sb-menu').classList.remove('open'); $('#sb-chat').classList.remove('open');
     $('#sb-fly').innerHTML = '';
-    S.phase = 'idle'; stageEl.dataset.phase = 'idle'; seatState.me = -1;
+    if (isSynced() && SYNC.untrackSicboPlayer) SYNC.untrackSicboPlayer();
+    const jStack = $('#sb-join-stack'); if (jStack) jStack.innerHTML = '';
+    S.phase = 'idle'; stageEl.dataset.phase = 'idle'; seatState.me = -1; seatState.peers = {};
     screen.classList.remove('active'); lobby.classList.add('active');
     H.syncBalanceAndStats();
   }

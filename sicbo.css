@@ -623,3 +623,104 @@
   75%  { transform: translate(11px, 7px) rotate(10deg) scale(1.06); }
   100% { transform: translate(-12px, 6px) rotate(-11deg) scale(1.03); }
 }
+
+/* ==================== REAL PLAYER NGỒI GHẾ & POPUP VÀO BÀN ==================== */
+.sb-player.real .sb-avatar {
+  border-color: #38e8ff;
+  box-shadow: 0 0 0 3px rgba(56, 232, 255, 0.35), 0 0 16px rgba(56, 232, 255, 0.72);
+}
+.sb-pname.real {
+  border-color: #38e8ff;
+  color: #dffbff;
+  background: #06222c;
+}
+.sb-lvl.sb-lvl-real {
+  background: linear-gradient(180deg, #ffe98a, #f59e0b);
+  color: #3a1200;
+}
+.sb-realtag {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  color: #05222c;
+  background: linear-gradient(180deg, #7ef6ff, #06b6d4);
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.sb-join-stack {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 92%;
+}
+
+.sb-join-pop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(22, 11, 18, 0.94), rgba(45, 22, 8, 0.94));
+  border: 1.5px solid #f6c453;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.68), 0 0 18px rgba(246, 196, 83, 0.35);
+  color: #ffe9a8;
+  font-size: 13px;
+  line-height: 1.25;
+  animation: sbJoinIn 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.sb-join-pop.out {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.95);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.sb-join-ico {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.sb-join-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sb-join-txt b {
+  font-weight: 800;
+  color: #ffe98a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.sb-join-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+@keyframes sbJoinIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

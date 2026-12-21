@@ -396,26 +396,113 @@
     return list;
   }
 
-  // Realtime broadcast cho tổng cược Sicbo của người chơi thật
+  // Realtime broadcast + Presence cho bàn Sicbo (cược thật + thấy nhau ngồi ghế + popup vào bàn)
   let sbPoolChannel = null;
-  function joinSicboPoolChannel(onBetEvent) {
+  let sbPoolHandlers = { onBet: null, onJoin: null, onPresence: null };
+  let sbMyPresence = null;
+  let sbChannelSubscribed = false;
+
+  function collectSicboPresenceList() {
+    if (!sbPoolChannel || typeof sbPoolChannel.presenceState !== 'function') return [];
+    const state = sbPoolChannel.presenceState() || {};
+    const list = [];
+    Object.keys(state).forEach(k => {
+      const metas = state[k];
+      if (Array.isArray(metas) && metas.length) {
+        const latest = metas[metas.length - 1];
+        if (latest && latest.clientId) list.push(latest);
+      }
+    });
+    list.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    return list;
+  }
+
+  function joinSicboPoolChannel(onBetEvent, options) {
     if (!client) return null;
-    if (sbPoolChannel) return sbPoolChannel;
+    sbPoolHandlers.onBet = typeof onBetEvent === 'function' ? onBetEvent : null;
+    sbPoolHandlers.onJoin = options && typeof options.onJoin === 'function' ? options.onJoin : null;
+    sbPoolHandlers.onPresence = options && typeof options.onPresence === 'function' ? options.onPresence : null;
+    const presenceKey = (options && options.clientId) ? String(options.clientId) : ('sb_' + Math.random().toString(36).slice(2, 10));
+
+    if (sbPoolChannel) {
+      if (sbPoolHandlers.onPresence) sbPoolHandlers.onPresence(collectSicboPresenceList());
+      return sbPoolChannel;
+    }
+
+    sbChannelSubscribed = false;
     sbPoolChannel = client
-      .channel('skyace-sb-pools')
-      .on('broadcast', { event: 'sb_bet' }, ({ payload }) => {
-        if (payload && typeof onBetEvent === 'function') onBetEvent(payload);
+      .channel('skyace-sb-pools', {
+        config: {
+          broadcast: { self: false },
+          presence: { key: presenceKey }
+        }
       })
-      .subscribe();
+      .on('broadcast', { event: 'sb_bet' }, ({ payload }) => {
+        if (payload && sbPoolHandlers.onBet) sbPoolHandlers.onBet(payload);
+      })
+      .on('broadcast', { event: 'sb_join' }, ({ payload }) => {
+        if (payload && sbPoolHandlers.onJoin) sbPoolHandlers.onJoin(payload);
+      })
+      .on('presence', { event: 'sync' }, () => {
+        if (sbPoolHandlers.onPresence) sbPoolHandlers.onPresence(collectSicboPresenceList());
+      })
+      .subscribe(async status => {
+        if (status === 'SUBSCRIBED') {
+          sbChannelSubscribed = true;
+          if (sbMyPresence) {
+            try { await sbPoolChannel.track(sbMyPresence); } catch (_) {}
+          }
+        }
+      });
     return sbPoolChannel;
   }
 
-  function broadcastSicboBet(roundId, key, amount) {
+  async function trackSicboPlayer(playerInfo) {
+    if (!playerInfo || !playerInfo.clientId) return;
+    sbMyPresence = {
+      clientId: String(playerInfo.clientId),
+      name: String(playerInfo.name || 'Khách'),
+      vip: String(playerInfo.vip || '1'),
+      balance: Math.round(Number(playerInfo.balance) || 0),
+      seat: Number.isInteger(playerInfo.seat) ? playerInfo.seat : -1,
+      joinedAt: Number(playerInfo.joinedAt) || Date.now()
+    };
+    if (sbPoolChannel && sbChannelSubscribed) {
+      try { await sbPoolChannel.track(sbMyPresence); } catch (_) {}
+    }
+  }
+
+  async function untrackSicboPlayer() {
+    sbMyPresence = null;
+    if (sbPoolChannel && sbChannelSubscribed) {
+      try { await sbPoolChannel.untrack(); } catch (_) {}
+    }
+  }
+
+  function broadcastSicboJoin(playerInfo) {
+    if (!sbPoolChannel || !playerInfo || !playerInfo.clientId) return;
+    sbPoolChannel.send({
+      type: 'broadcast',
+      event: 'sb_join',
+      payload: {
+        clientId: String(playerInfo.clientId),
+        name: String(playerInfo.name || 'Khách'),
+        vip: String(playerInfo.vip || '1'),
+        balance: Math.round(Number(playerInfo.balance) || 0),
+        seat: Number.isInteger(playerInfo.seat) ? playerInfo.seat : -1,
+        joinedAt: Number(playerInfo.joinedAt) || Date.now()
+      }
+    });
+  }
+
+  function broadcastSicboBet(roundId, key, amount, clientId) {
     if (!sbPoolChannel) return;
+    const payload = { roundId, key, amount: Math.round(amount) };
+    if (clientId) payload.clientId = String(clientId);
     sbPoolChannel.send({
       type: 'broadcast',
       event: 'sb_bet',
-      payload: { roundId, key, amount: Math.round(amount) }
+      payload
     });
   }
 
@@ -489,6 +576,9 @@
     getCurrentSicboState,
     getSicboHistory,
     joinSicboPoolChannel,
+    trackSicboPlayer,
+    untrackSicboPlayer,
+    broadcastSicboJoin,
     broadcastSicboBet
   };
 })();
