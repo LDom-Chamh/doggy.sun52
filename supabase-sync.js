@@ -322,6 +322,103 @@
       .subscribe();
   }
 
+  // ==================== SICBO (ĐỒNG BỘ CÙNG PHIÊN, XÚC XẮC, MD5 & KEY) ====================
+  const SB_SHAKE_MS = 4000;
+  const SB_BET_MS = 35000;
+  const SB_NAN_MS = 12000;
+  const SB_REVEAL_MS = 4000;
+  const SB_PAYOUT_MS = 8000;
+  const SB_TOTAL_MS = SB_SHAKE_MS + SB_BET_MS + SB_NAN_MS + SB_REVEAL_MS + SB_PAYOUT_MS;
+  const SB_KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+  function getSicboDiceForRound(roundId) {
+    const d1 = 1 + Math.floor(seededRand(`sb:${roundId}:1`) * 6);
+    const d2 = 1 + Math.floor(seededRand(`sb:${roundId}:2`) * 6);
+    const d3 = 1 + Math.floor(seededRand(`sb:${roundId}:3`) * 6);
+    return [d1, d2, d3];
+  }
+
+  function getSicboKeyForRound(roundId) {
+    const dice = getSicboDiceForRound(roundId);
+    let randPart = '';
+    for (let i = 0; i < 24; i++) {
+      randPart += SB_KEY_CHARS[Math.floor(seededRand(`sb:${roundId}:k:${i}`) * SB_KEY_CHARS.length)];
+    }
+    return dice.join('-') + '|' + randPart;
+  }
+
+  function getCurrentSicboState(nowMs = getServerNowMs()) {
+    const rel = nowMs - syncState.epochMs;
+    const idx = Math.floor(rel / SB_TOTAL_MS);
+    const roundId = 1000000 + idx;
+    const elapsedMs = ((rel % SB_TOTAL_MS) + SB_TOTAL_MS) % SB_TOTAL_MS;
+
+    let phase = 'shake';
+    let phaseStartOffset = 0;
+    let phaseTotalMs = SB_SHAKE_MS;
+
+    if (elapsedMs < SB_SHAKE_MS) {
+      phase = 'shake'; phaseStartOffset = 0; phaseTotalMs = SB_SHAKE_MS;
+    } else if (elapsedMs < SB_SHAKE_MS + SB_BET_MS) {
+      phase = 'bet'; phaseStartOffset = SB_SHAKE_MS; phaseTotalMs = SB_BET_MS;
+    } else if (elapsedMs < SB_SHAKE_MS + SB_BET_MS + SB_NAN_MS) {
+      phase = 'nan'; phaseStartOffset = SB_SHAKE_MS + SB_BET_MS; phaseTotalMs = SB_NAN_MS;
+    } else if (elapsedMs < SB_SHAKE_MS + SB_BET_MS + SB_NAN_MS + SB_REVEAL_MS) {
+      phase = 'reveal'; phaseStartOffset = SB_SHAKE_MS + SB_BET_MS + SB_NAN_MS; phaseTotalMs = SB_REVEAL_MS;
+    } else {
+      phase = 'payout'; phaseStartOffset = SB_SHAKE_MS + SB_BET_MS + SB_NAN_MS + SB_REVEAL_MS; phaseTotalMs = SB_PAYOUT_MS;
+    }
+
+    const phaseElapsedMs = elapsedMs - phaseStartOffset;
+    const phaseRemainingMs = Math.max(0, phaseTotalMs - phaseElapsedMs);
+    const dice = getSicboDiceForRound(roundId);
+    const key = getSicboKeyForRound(roundId);
+    return {
+      roundId,
+      phase,
+      elapsedMs,
+      phaseElapsedMs,
+      phaseRemainingMs,
+      phaseTotalMs,
+      dice,
+      key
+    };
+  }
+
+  function getSicboHistory(currentRoundId, count = 120) {
+    const list = [];
+    for (let i = 1; i <= count; i++) {
+      const id = currentRoundId - i;
+      const d = getSicboDiceForRound(id);
+      const k = getSicboKeyForRound(id);
+      list.push({ id, d, k });
+    }
+    return list;
+  }
+
+  // Realtime broadcast cho tổng cược Sicbo của người chơi thật
+  let sbPoolChannel = null;
+  function joinSicboPoolChannel(onBetEvent) {
+    if (!client) return null;
+    if (sbPoolChannel) return sbPoolChannel;
+    sbPoolChannel = client
+      .channel('skyace-sb-pools')
+      .on('broadcast', { event: 'sb_bet' }, ({ payload }) => {
+        if (payload && typeof onBetEvent === 'function') onBetEvent(payload);
+      })
+      .subscribe();
+    return sbPoolChannel;
+  }
+
+  function broadcastSicboBet(roundId, key, amount) {
+    if (!sbPoolChannel) return;
+    sbPoolChannel.send({
+      type: 'broadcast',
+      event: 'sb_bet',
+      payload: { roundId, key, amount: Math.round(amount) }
+    });
+  }
+
   // Realtime broadcast cho tổng cược Tài Xỉu của người chơi thật
   let poolChannel = null;
   function joinTxPoolChannel(onBetEvent) {
@@ -386,6 +483,12 @@
     sendChat,
     subscribeChat,
     joinTxPoolChannel,
-    broadcastTxBet
+    broadcastTxBet,
+    getSicboDiceForRound,
+    getSicboKeyForRound,
+    getCurrentSicboState,
+    getSicboHistory,
+    joinSicboPoolChannel,
+    broadcastSicboBet
   };
 })();
