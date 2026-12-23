@@ -533,13 +533,35 @@
 
   // ==================== FORMAT HELPERS ====================
   function fmtNum(n) {
-    return Math.round(n).toLocaleString('en-US');
+    const val = Number(n) || 0;
+    return Math.round(val).toLocaleString('en-US');
   }
 
   function fmtCompact(n) {
-    if (n >= 1000000) return (n / 1000000).toFixed(2).replace(/\.00$/, '') + 'M';
-    if (n >= 1000) return (n / 1000).toFixed(0) + 'K';
-    return String(Math.round(n));
+    const v = Math.abs(Number(n) || 0);
+    const sign = (Number(n) || 0) < 0 ? '-' : '';
+    const units = [
+      [1e18, 'Qi'], // tỉ tỉ (Quintillion)
+      [1e15, 'Qa'], // triệu tỉ (Quadrillion)
+      [1e12, 'T'],  // nghìn tỉ (Trillion)
+      [1e9,  'B'],  // tỉ (Billion)
+      [1e6,  'M'],  // triệu (Million)
+      [1e3,  'K']   // nghìn (Thousand)
+    ];
+    for (const [div, suffix] of units) {
+      if (v >= div) {
+        const s = (v / div).toFixed(2).replace(/\.?0+$/, '');
+        return sign + s + suffix;
+      }
+    }
+    return sign + String(Math.round(v));
+  }
+
+  // Dùng cho các ô HIỂN THỊ số dư / BXH (không dùng cho ô <input> nhập cược)
+  function fmtDisplay(n) {
+    const v = Math.abs(Number(n) || 0);
+    if (v >= 1e9) return fmtCompact(n);
+    return fmtNum(n);
   }
 
   function parseBetInput(str) {
@@ -737,7 +759,7 @@
     const profileBets = document.getElementById('profile-bets');
     const profileBest = document.getElementById('profile-best');
     if (profileUsername) profileUsername.textContent = currentUsername || 'Khách';
-    if (profileBalance) profileBalance.textContent = `${fmtNum(userState.balance)} xu`;
+    if (profileBalance) profileBalance.textContent = `${fmtDisplay(userState.balance)} xu`;
     if (profileBets) profileBets.textContent = fmtNum(userState.totalBets);
     if (profileBest) profileBest.textContent = `${userState.bestMult.toFixed(2)}x`;
   }
@@ -977,7 +999,7 @@
       <div class="lb-row ${i === 0 ? 'top1' : ''}">
         <span class="lb-rank">#${i + 1}</span>
         <span class="lb-name">${escapeHtml(e.name)}</span>
-        <span class="lb-score">$ ${fmtNum(e.score)}</span>
+        <span class="lb-score">$ ${fmtDisplay(e.score)}</span>
       </div>
     `).join('');
     lbModal.classList.remove('hidden');
@@ -1020,7 +1042,7 @@
 
   // ==================== UI SYNC ====================
   function syncBalanceAndStats(skipSave = false) {
-    const formatted = fmtNum(userState.balance);
+    const formatted = fmtDisplay(userState.balance);
     if (lobbyBalanceEl) lobbyBalanceEl.textContent = formatted;
     if (statBalanceEl) statBalanceEl.textContent = formatted;
     if (gameBalanceEl) gameBalanceEl.textContent = formatted;
@@ -3899,8 +3921,8 @@
     const xpPct = Math.min(100, ((userState.totalBets % 5) / 5) * 100);
     const vipLevel = Math.min(9, Math.floor(userState.totalBets / 20));
     vaultUsernameEl.textContent = currentUsername || 'Khách';
-    vaultMainBalEl.textContent = fmtNum(userState.balance);
-    vaultSafeBalEl.textContent = fmtNum(userState.safeBalance);
+    vaultMainBalEl.textContent = fmtDisplay(userState.balance);
+    vaultSafeBalEl.textContent = fmtDisplay(userState.safeBalance);
     vaultVipBadgeEl.textContent = `VIP${vipLevel}`;
     vaultAvatarLvlEl.textContent = String(lvl);
     vaultLvlCurEl.textContent = `Lv.${lvl}`;
@@ -3916,7 +3938,7 @@
     document.getElementById('vault-vip-name').textContent = `VIP${vipLevel}`;
     document.getElementById('vault-vip-bets').textContent = fmtNum(userState.totalBets);
     document.getElementById('vault-vip-flappy').textContent = `${userState.flappyBest} điểm`;
-    document.getElementById('vault-vip-safe').textContent = fmtNum(userState.safeBalance);
+    document.getElementById('vault-vip-safe').textContent = fmtDisplay(userState.safeBalance);
   }
 
   function openVaultModal(defaultTab = 'safe') {
