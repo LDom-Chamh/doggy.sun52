@@ -78,7 +78,7 @@ window.GAME_CONFIG = {
       { label: 'x0',   mult: 0,   weight: 20, color: '#1f2937', textColor: '#9ca3af' },
       { label: 'x1.5', mult: 1.5, weight: 17, color: '#15803d', textColor: '#dcfce7' },
       { label: 'x3',   mult: 3,   weight: 10,  color: '#7c2d12', textColor: '#ffedd5' },
-      { label: 'x0.25', mult: 0.5, weight: 15, color: '#334155', textColor: '#e2e8f0' },
+      { label: 'x0.25', mult: 0.25, weight: 15, color: '#334155', textColor: '#e2e8f0' },
       { label: 'x5',   mult: 5,   weight: 3.5, color: '#6d28d9', textColor: '#f5f3ff' },
       { label: 'x1.2', mult: 1.2, weight: 19, color: '#0e7490', textColor: '#ecfeff' },
       { label: 'nổ hũ',   mult: 99,   weight: 0.2, color: '#d97706', textColor: '#a1a1aa' },
