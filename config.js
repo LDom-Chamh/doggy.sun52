@@ -155,18 +155,18 @@ window.GAME_CONFIG = {
 
   // ===== 8. THÔNG BÁO HỆ THỐNG =====
   announcements: {
-    enabled: true,  // true: tự động hiện khi vào game | false: tắt tự động hiện
-    showOnce: true,        // true: mỗi bài (theo id) chỉ tự hiện 1 lần, F5 không hiện lại
+    enabled: true,    
+    showOnce: true,        // true: mỗi bài (theo id) chỉ tự hiện 1 lần, F5 không hiện lại	// true: tự động hiện khi vào game | false: tắt tự động hiện
     autoCloseSeconds: 10,  // Tự động tắt sau 10 giây (không cho tắt trước khi hết giờ)
     items: [
       {
         id: 'anti-cheat-notice',
-        title: 'Đã đưa các cháu cheat về 10k , nâng cấp bảo mật',
-        date: '23/12/2026',
+        title: 'Thông báo về hành vi gian lận / buff tiền',
+        date: '21/12/2026',
         pinned: true,
         preview: 'Game này lập ra là để chơi vui vẻ, không ngờ lại có một số anh em cheat...',
         content:
-          'Chịu bố các cheater , game lập ra vuive , cứ bắt phải làm căng.\n\n' +
+          'Game này lập ra là để chơi vui vẻ. Không ngờ lại có một số anh em cheat.\n\n' +
           'Mục đích lập ra là để anh em thử được xác suất các game mà không phải mất tiền. ' +
           'Mình thấy vô cùng thất vọng khi thấy các hành động chỉnh / gian lận để buff tiền.'
       }
