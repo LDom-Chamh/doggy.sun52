@@ -302,14 +302,39 @@
 }
 
 /* ==================== CẢNH XÁC NHẬN TỪ THIỆN ==================== */
+.donate-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.donate-confirm-overlay.hidden {
+  display: none !important;
+}
+
 .donate-confirm-box {
+  width: min(440px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(244, 114, 182, 0.35);
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 46, 0.95));
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 28px rgba(236, 72, 153, 0.22);
+  animation: donatePopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes donatePopIn {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 .donate-confirm-title {

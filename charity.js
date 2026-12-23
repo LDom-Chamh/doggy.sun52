@@ -709,6 +709,12 @@
       });
     }
 
+    if (donateConfirmBox) {
+      donateConfirmBox.addEventListener('click', e => {
+        if (e.target === donateConfirmBox) donateConfirmBox.classList.add('hidden');
+      });
+    }
+
     if (donateConfirmYes) {
       donateConfirmYes.addEventListener('click', async () => {
         const host = getHost();

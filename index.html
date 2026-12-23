@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="sicbo.css?v=5" />
   <link rel="stylesheet" href="game-loader.css?v=1" />
   <link rel="stylesheet" href="announcements.css?v=1" />
-  <link rel="stylesheet" href="charity.css?v=2" />
+  <link rel="stylesheet" href="charity.css?v=3" />
 </head>
 <body>
   <!-- ==================== NÚT FULL MÀN HÌNH DÙNG CHUNG (RÌA GIỮA CÁNH TRÁI) ==================== -->
@@ -1336,14 +1336,6 @@
 
             <button id="btn-donate-submit" class="donate-submit-btn" type="button">GỬI TỪ THIỆN</button>
 
-            <div id="donate-confirm-box" class="donate-confirm-box hidden">
-              <h5 class="donate-confirm-title">Xác nhận gửi quà yêu thương</h5>
-              <div id="donate-confirm-list" class="donate-confirm-list"></div>
-              <div class="donate-confirm-actions">
-                <button id="btn-donate-confirm-no" class="donate-back-btn" type="button">Sửa lại</button>
-                <button id="btn-donate-confirm-yes" class="donate-submit-btn" type="button">XÁC NHẬN</button>
-              </div>
-            </div>
           </div>
 
           <!-- TAB: BẢO MẬT -->
@@ -1697,6 +1689,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-sync.js?v=5"></script>
   <!-- ==================== CẢNH PHÁT QUÀ TỪ THIỆN VÙNG CAO ==================== -->
+  <div id="donate-confirm-box" class="donate-confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="donate-confirm-title">
+    <div class="donate-confirm-box">
+      <h5 id="donate-confirm-title" class="donate-confirm-title">Xác nhận gửi quà yêu thương</h5>
+      <div id="donate-confirm-list" class="donate-confirm-list"></div>
+      <div class="donate-confirm-actions">
+        <button id="btn-donate-confirm-no" class="donate-back-btn" type="button">Sửa lại</button>
+        <button id="btn-donate-confirm-yes" class="donate-submit-btn" type="button">XÁC NHẬN</button>
+      </div>
+    </div>
+  </div>
   <div id="charity-scene" class="charity-scene hidden" role="dialog" aria-modal="true" aria-label="Phát quà vùng cao">
     <canvas id="charity-canvas" class="charity-canvas"></canvas>
     <div id="charity-summary-badge" class="charity-top-badge">Đang trao quà tới các em nhỏ vùng cao...</div>
@@ -1712,6 +1714,6 @@
   <script src="sicbo.js?v=5"></script>
   <script src="game-loader.js?v=1"></script>
   <script src="announcements.js?v=3"></script>
-  <script src="charity.js?v=2"></script>
+  <script src="charity.js?v=3"></script>
 </body>
 </html>
