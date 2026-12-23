@@ -1,0 +1,470 @@
+/* ==================== TOP HŨ TABS & TOP MẠNH THƯỜNG QUÂN ==================== */
+.lb-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 224, 140, 0.16);
+}
+
+.lb-tab {
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 6px;
+  background: transparent;
+  color: rgba(244, 239, 227, 0.72);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+}
+
+.lb-tab:hover {
+  color: #ffe8a3;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lb-tab.active {
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #1f1303;
+  box-shadow: 0 4px 12px rgba(234, 179, 8, 0.35);
+}
+
+.lb-row-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.lb-sub-line {
+  font-size: 11px;
+  color: rgba(244, 239, 227, 0.62);
+  font-weight: 600;
+}
+
+.lb-empty {
+  text-align: center;
+  padding: 26px 12px;
+  color: rgba(244, 239, 227, 0.58);
+  font-size: 13.5px;
+}
+
+.lb-donate-accent .lb-score {
+  color: #f9a8d4;
+}
+
+.dock-nav-btn.donate-nav {
+  color: #fbcfe8;
+}
+
+/* ==================== NÚT TỪ THIỆN CẠNH RÚT KÉT / GỬI KÉT ==================== */
+.vault-actions-grid.vault-actions-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vault-actions-3 .vault-action-box {
+  min-width: 0;
+}
+
+.vault-btn-charity {
+  width: 100%;
+  padding: 11px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 207, 232, 0.45);
+  background: linear-gradient(180deg, #ec4899 0%, #be185d 100%);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(236, 72, 153, 0.28);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.vault-btn-charity:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+/* ==================== GIAO DIỆN ĐI TỪ THIỆN TRONG HỒ SƠ ==================== */
+.donate-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.donate-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.donate-back-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4efe3;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.donate-back-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.donate-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fbcfe8;
+}
+
+.donate-input-wrap {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(244, 114, 182, 0.38);
+  border-radius: 10px;
+  padding: 0 10px;
+}
+
+.donate-input-wrap input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 10px 4px;
+}
+
+.donate-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.donate-preset {
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  background: rgba(236, 72, 153, 0.12);
+  color: #fce7f3;
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.donate-preset:hover {
+  background: rgba(236, 72, 153, 0.25);
+}
+
+.donate-preset.reset {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.donate-preset.reset:hover {
+  background: rgba(239, 68, 68, 0.28);
+}
+
+.donate-items-table {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.donate-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.donate-item-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.donate-item-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.donate-item-price {
+  font-size: 11px;
+  color: rgba(244, 239, 227, 0.62);
+}
+
+.donate-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.donate-step-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.donate-step-btn:hover {
+  background: rgba(236, 72, 153, 0.35);
+  border-color: rgba(244, 114, 182, 0.55);
+}
+
+.donate-qty {
+  min-width: 38px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.donate-item-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fbcfe8;
+  min-width: 58px;
+  text-align: right;
+}
+
+.donate-summary-bar {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(236, 72, 153, 0.12);
+  border: 1px solid rgba(244, 114, 182, 0.28);
+  font-size: 12px;
+  color: #fce7f3;
+}
+
+.donate-summary-bar strong {
+  color: #fde047;
+}
+
+.donate-submit-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(236, 72, 153, 0.32);
+}
+
+.donate-submit-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* ==================== CẢNH XÁC NHẬN TỪ THIỆN ==================== */
+.donate-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(244, 114, 182, 0.35);
+}
+
+.donate-confirm-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fde68a;
+  text-align: center;
+}
+
+.donate-confirm-list {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #f8fafc;
+}
+
+.donate-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+}
+
+/* ==================== GUI PHÁT ĐỒ CHO CÁC EM VÙNG CAO ==================== */
+.charity-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 99995;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #07111f;
+  overflow: hidden;
+}
+
+.charity-scene.hidden {
+  display: none !important;
+}
+
+.charity-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.charity-top-badge {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  max-width: 90vw;
+}
+
+.charity-quotes-layer {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(560px, 88vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+/* Liquid glass popup giống thông báo trả tiền cân cửa */
+.charity-liquid-popup {
+  padding: 14px 22px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.08));
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 12px 36px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  font-size: clamp(14px, 2.2vw, 18px);
+  font-weight: 700;
+  line-height: 1.48;
+  text-align: center;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(16px) scale(0.96);
+  transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.charity-liquid-popup.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.charity-bottom-bar {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.charity-close-btn {
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.charity-close-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 480px) {
+  .vault-actions-grid.vault-actions-3 {
+    gap: 6px;
+  }
+  .vault-btn-charity {
+    font-size: 11px;
+    padding: 9px 4px;
+  }
+  .donate-item-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .donate-item-sub {
+    display: none;
+  }
+  .lb-tab {
+    font-size: 10.5px;
+    padding: 7px 3px;
+  }
+}

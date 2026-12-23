@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="sicbo.css?v=5" />
   <link rel="stylesheet" href="game-loader.css?v=1" />
   <link rel="stylesheet" href="announcements.css?v=1" />
+  <link rel="stylesheet" href="charity.css?v=2" />
 </head>
 <body>
   <!-- ==================== NÚT FULL MÀN HÌNH DÙNG CHUNG (RÌA GIỮA CÁNH TRÁI) ==================== -->
@@ -347,13 +348,11 @@
           </svg>
           <span>TOP HŨ</span>
         </button>
-        <button id="btn-show-rules" class="dock-nav-btn" title="Luật chơi">
+        <button id="btn-dock-donate" class="dock-nav-btn donate-nav" title="Top Mạnh Thường Quân">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 6.5a2.5 2.5 0 0 1 2.4 3.2c-.3.9-1.4 1.5-2 2.2-.4.4-.4 1-.4 1.6"/>
-            <circle cx="12" cy="17.5" r="0.6" fill="currentColor"/>
-            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 21s-7-4.5-9.2-9C1.1 8.4 3.3 5 6.8 5c2.1 0 3.7 1.1 5.2 2.8C13.5 6.1 15.1 5 17.2 5c3.5 0 5.7 3.4 4 7-2.2 4.5-9.2 9-9.2 9Z"/>
           </svg>
-          <span>LUẬT CHƠI</span>
+          <span>TOP DONATE</span>
         </button>
       </div>
 
@@ -1209,7 +1208,7 @@
 
             <div id="vault-feedback" class="vault-feedback hidden"></div>
 
-            <div class="vault-actions-grid">
+            <div class="vault-actions-grid vault-actions-3">
               <div class="vault-action-box">
                 <div class="vault-action-icon">
                   <svg viewBox="0 0 64 64" width="64" height="64">
@@ -1238,6 +1237,111 @@
                   </svg>
                 </div>
                 <button id="btn-vault-deposit" class="vault-btn-deposit" type="button">GỬI KÉT</button>
+              </div>
+
+              <div class="vault-action-box">
+                <div class="vault-action-icon">
+                  <svg viewBox="0 0 64 64" width="64" height="64">
+                    <circle cx="32" cy="32" r="26" fill="rgba(236,72,153,0.18)" stroke="#f472b6" stroke-width="2.5"/>
+                    <path d="M32 48s-15-9.5-19-18.5C9.5 22 14 15 21 15c4.2 0 7.6 2.2 11 5.8C35.4 17.2 38.8 15 43 15c7 0 11.5 7 8 14.5C47 38.5 32 48 32 48Z" fill="#ec4899" stroke="#fce7f3" stroke-width="2"/>
+                  </svg>
+                </div>
+                <button id="btn-open-donate-pane" class="vault-btn-charity" type="button">TỪ THIỆN</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: ĐI TỪ THIỆN -->
+          <div id="vtab-donate" class="vault-pane donate-pane hidden">
+            <div class="donate-head-row">
+              <button id="btn-donate-back-safe" class="donate-back-btn" type="button">&larr; Két sắt</button>
+              <h4 class="donate-title">❤️ Đi từ thiện vùng cao</h4>
+            </div>
+
+            <div class="donate-input-wrap">
+              <input id="donate-amount-input" type="text" inputmode="numeric" value="0" placeholder="0" autocomplete="off" />
+            </div>
+
+            <div class="donate-presets">
+              <button class="donate-preset" data-val="1000" type="button">+1K</button>
+              <button class="donate-preset" data-val="5000" type="button">+5K</button>
+              <button class="donate-preset" data-val="50000" type="button">+50K</button>
+              <button class="donate-preset" data-val="100000" type="button">+100K</button>
+              <button class="donate-preset" data-val="500000" type="button">+500K</button>
+              <button class="donate-preset" data-val="1000000" type="button">+1M</button>
+              <button class="donate-preset" data-val="5000000" type="button">+5M</button>
+              <button class="donate-preset reset" id="btn-donate-reset" type="button" title="Đặt lại 0đ">XÓA</button>
+            </div>
+
+            <div class="donate-items-table">
+              <div class="donate-item-row">
+                <div class="donate-item-info">
+                  <span class="donate-item-name">🥛 Hộp sữa</span>
+                  <span class="donate-item-price">6,000đ / hộp</span>
+                </div>
+                <div class="donate-stepper">
+                  <button class="donate-step-btn" data-item="milk_box" data-delta="-1" type="button">−</button>
+                  <span class="donate-qty" id="qty-milk_box">0</span>
+                  <button class="donate-step-btn" data-item="milk_box" data-delta="1" type="button">+</button>
+                </div>
+                <span class="donate-item-sub" id="sub-milk_box">0</span>
+              </div>
+
+              <div class="donate-item-row">
+                <div class="donate-item-info">
+                  <span class="donate-item-name">📦 Thùng sữa (48 hộp)</span>
+                  <span class="donate-item-price">288,000đ / thùng</span>
+                </div>
+                <div class="donate-stepper">
+                  <button class="donate-step-btn" data-item="milk_case" data-delta="-1" type="button">−</button>
+                  <span class="donate-qty" id="qty-milk_case">0</span>
+                  <button class="donate-step-btn" data-item="milk_case" data-delta="1" type="button">+</button>
+                </div>
+                <span class="donate-item-sub" id="sub-milk_case">0</span>
+              </div>
+
+              <div class="donate-item-row">
+                <div class="donate-item-info">
+                  <span class="donate-item-name">🍚 Gạo (kg)</span>
+                  <span class="donate-item-price">15,000đ / kg</span>
+                </div>
+                <div class="donate-stepper">
+                  <button class="donate-step-btn" data-item="rice_kg" data-delta="-1" type="button">−</button>
+                  <span class="donate-qty" id="qty-rice_kg">0</span>
+                  <button class="donate-step-btn" data-item="rice_kg" data-delta="1" type="button">+</button>
+                </div>
+                <span class="donate-item-sub" id="sub-rice_kg">0</span>
+              </div>
+
+              <div class="donate-item-row">
+                <div class="donate-item-info">
+                  <span class="donate-item-name">🧥 Bộ quần áo ấm</span>
+                  <span class="donate-item-price">150,000đ / bộ</span>
+                </div>
+                <div class="donate-stepper">
+                  <button class="donate-step-btn" data-item="clothes" data-delta="-1" type="button">−</button>
+                  <span class="donate-qty" id="qty-clothes">0</span>
+                  <button class="donate-step-btn" data-item="clothes" data-delta="1" type="button">+</button>
+                </div>
+                <span class="donate-item-sub" id="sub-clothes">0</span>
+              </div>
+            </div>
+
+            <div class="donate-summary-bar">
+              <span>Tổng quy đổi vật phẩm:</span>
+              <strong id="donate-total-calc">0đ</strong>
+            </div>
+
+            <div id="donate-feedback" class="vault-feedback hidden"></div>
+
+            <button id="btn-donate-submit" class="donate-submit-btn" type="button">GỬI TỪ THIỆN</button>
+
+            <div id="donate-confirm-box" class="donate-confirm-box hidden">
+              <h5 class="donate-confirm-title">Xác nhận gửi quà yêu thương</h5>
+              <div id="donate-confirm-list" class="donate-confirm-list"></div>
+              <div class="donate-confirm-actions">
+                <button id="btn-donate-confirm-no" class="donate-back-btn" type="button">Sửa lại</button>
+                <button id="btn-donate-confirm-yes" class="donate-submit-btn" type="button">XÁC NHẬN</button>
               </div>
             </div>
           </div>
@@ -1380,7 +1484,13 @@
   <div id="leaderboard-modal" class="modal-backdrop hidden">
     <div class="modal-card lb-modal-card">
       <button id="btn-close-lb-modal" class="modal-close-x">✕</button>
-      <h3>Top Cao Thủ (Demo)</h3>
+      <h3 id="lb-modal-title">Top Hũ (Tổng tài sản)</h3>
+      <div class="lb-tabs" role="tablist">
+        <button class="lb-tab active" data-lb-tab="wealth" type="button">Top Hũ</button>
+        <button class="lb-tab" data-lb-tab="flappy" type="button">Master Flappy</button>
+        <button class="lb-tab" data-lb-tab="bets" type="button">Top Nghiện</button>
+        <button class="lb-tab" data-lb-tab="donate" type="button">Top Donate</button>
+      </div>
       <div id="lb-list" class="lb-list"></div>
     </div>
   </div>
@@ -1586,11 +1696,22 @@
   <script src="config.js?v=4"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-sync.js?v=5"></script>
-  <script src="skyace-secure.js?v=2"></script>
-  <script src="app.js?v=4"></script>
+  <!-- ==================== CẢNH PHÁT QUÀ TỪ THIỆN VÙNG CAO ==================== -->
+  <div id="charity-scene" class="charity-scene hidden" role="dialog" aria-modal="true" aria-label="Phát quà vùng cao">
+    <canvas id="charity-canvas" class="charity-canvas"></canvas>
+    <div id="charity-summary-badge" class="charity-top-badge">Đang trao quà tới các em nhỏ vùng cao...</div>
+    <div id="charity-quotes-layer" class="charity-quotes-layer"></div>
+    <div class="charity-bottom-bar">
+      <button id="btn-close-charity-scene" class="charity-close-btn" type="button">Đóng &amp; về sảnh</button>
+    </div>
+  </div>
+
+  <script src="skyace-secure.js?v=3"></script>
+  <script src="app.js?v=6"></script>
   <script src="sicbo-logic.js"></script>
   <script src="sicbo.js?v=5"></script>
   <script src="game-loader.js?v=1"></script>
   <script src="announcements.js?v=3"></script>
+  <script src="charity.js?v=2"></script>
 </body>
 </html>

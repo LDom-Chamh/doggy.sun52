@@ -414,7 +414,7 @@
   let bgmTimer = null;
 
   function tickBgm() {
-    if (!userState.musicOn || bgmFileMode) return;      // đang phát nhạc từ file thì không chơi nhạc tổng hợp
+    if (!userState.musicOn || bgmFileMode || bgmSuspended) return;      // đang phát nhạc từ file hoặc tạm dừng khi từ thiện
     const ctx = getAudioCtx(true);
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
@@ -472,6 +472,7 @@
   let bgmReq = 0;
   let bgmKey = '';
   let bgmSwitchTimer = 0;
+  let bgmSuspended = false;
 
   // Dò file bằng chính thẻ audio (không dùng fetch) nên chạy được cả khi mở index.html trực tiếp (file://)
   function probeAudio(url) {
@@ -506,7 +507,7 @@
     if (!force && key === bgmKey) return;
     bgmKey = key;
     const req = ++bgmReq;
-    if (!userState.musicOn) { if (bgmEl) bgmEl.pause(); return; }
+    if (!userState.musicOn || bgmSuspended) { if (bgmEl) bgmEl.pause(); return; }
     let name = BGM_BY_SCREEN[sid] || BGM_DEFAULT;
     let url = await resolveBgmUrl(name);
     if (!url && name !== BGM_DEFAULT) { name = BGM_DEFAULT; url = await resolveBgmUrl(name); }
@@ -517,12 +518,21 @@
     if (bgmName !== name) { bgmName = name; bgmEl.src = url; }
     if (bgmEl.paused) bgmEl.play().catch(() => { bgmKey = ''; });   // chưa có cú chạm đầu tiên thì thử lại sau
   }
+  function setBgmSuspended(suspended) {
+    bgmSuspended = !!suspended;
+    if (bgmSuspended) {
+      bgmKey = '';
+      if (bgmEl) bgmEl.pause();
+    } else if (userState.musicOn) {
+      updateBgm(true);
+    }
+  }
   const scheduleBgm = () => { clearTimeout(bgmSwitchTimer); bgmSwitchTimer = setTimeout(() => updateBgm(false), 120); };
   new MutationObserver(scheduleBgm).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
   document.addEventListener('visibilitychange', () => {
     if (!bgmEl || !bgmFileMode) return;
     if (document.hidden) bgmEl.pause();
-    else if (userState.musicOn) bgmEl.play().catch(() => {});
+    else if (userState.musicOn && !bgmSuspended) bgmEl.play().catch(() => {});
   });
 
   document.addEventListener('pointerdown', () => {
@@ -1150,7 +1160,7 @@
 
   // Rules Modal
   const rulesModal = document.getElementById('rules-modal');
-  document.getElementById('btn-show-rules').addEventListener('click', () => rulesModal.classList.remove('hidden'));
+  document.getElementById('btn-show-rules')?.addEventListener('click', () => rulesModal.classList.remove('hidden'));
   document.getElementById('btn-game-help').addEventListener('click', () => rulesModal.classList.remove('hidden'));
   document.getElementById('btn-close-rules').addEventListener('click', () => rulesModal.classList.add('hidden'));
   rulesModal.addEventListener('click', e => {
@@ -5021,6 +5031,7 @@
     playDiceRollSound, playDiceLandSound, playChipSound, playRefundSound,
     registerMiniStage, fitMiniStage, getRealLeaderboard,
     getUsername: () => currentUsername,
+    setBgmSuspended,
     getLevelBadge: () => (document.getElementById('dock-lvl-badge') || {}).textContent || 'G'
   };
 })();

@@ -132,6 +132,39 @@
     },
 
     /**
+     * Đi từ thiện (nguyên tử trên server, trừ ví + cộng total_donated + lưu vật phẩm)
+     * @param {number} amount
+     * @param {object} items
+     */
+    donateCharity(amount, items) {
+      const s = getSession();
+      return callRpc('donate_charity', {
+        p_username_key: s.usernameKey,
+        p_password_hash: s.passwordHash,
+        p_amount: Math.floor(Number(amount) || 0),
+        p_items: items || {}
+      });
+    },
+
+    /**
+     * Lấy bảng xếp hạng theo loại: 'wealth' | 'flappy' | 'bets' | 'donate'
+     */
+    async getLeaderboardByType(type) {
+      const sb = getClient();
+      if (!sb) return null;
+      const { data, error } = await sb.rpc('get_leaderboard_by_type', { p_type: type || 'wealth' });
+      if (error || !Array.isArray(data)) return null;
+      return data.map(row => ({
+        username: row.username,
+        score: Number(row.score) || 0,
+        total_bets: Number(row.total_bets) || 0,
+        flappy_best: Number(row.flappy_best) || 0,
+        best_mult: Number(row.best_mult) || 0,
+        total_donated: Number(row.total_donated) || 0
+      }));
+    },
+
+    /**
      * Lấy bảng xếp hạng top 10 (score kiểu numeric -> ép Number())
      */
     async getLeaderboard() {
