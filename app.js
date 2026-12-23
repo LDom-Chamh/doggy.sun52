@@ -7,6 +7,7 @@
   const SESSION_KEY = 'skyace_session_v1';
   const SESSION_HASH_KEY = 'skyace_session_hash_v1';
   const SYNC = window.SkyAceSync || { isConfigured: false };
+  const SECURE = window.SkyAceSecure || null;
 
   const INITIAL_HISTORY = [
     1.75, 3.11, 3.37, 1.64, 1.80, 2.25, 2.63, 1.05, 1.80, 1.22,
@@ -158,7 +159,16 @@
         if (SYNC.isConfigured && currentPasswordHash && cloudHydrated) {
           clearTimeout(cloudSaveTimer);
           cloudSaveTimer = setTimeout(() => {
-            SYNC.savePlayerState(currentUsername, currentPasswordHash, userState);
+            if (SECURE && SECURE.isReady()) {
+              SECURE.savePrefs({
+                phone: userState.phone,
+                soundOn: userState.soundOn,
+                musicOn: userState.musicOn,
+                history: userState.history
+              });
+            } else {
+              SYNC.savePlayerState(currentUsername, currentPasswordHash, userState);
+            }
           }, 280);
         }
         return;
@@ -463,18 +473,27 @@
   let bgmKey = '';
   let bgmSwitchTimer = 0;
 
+  // Dò file bằng chính thẻ audio (không dùng fetch) nên chạy được cả khi mở index.html trực tiếp (file://)
+  function probeAudio(url) {
+    return new Promise(resolve => {
+      const a = new Audio();
+      let done = false;
+      const end = ok => { if (done) return; done = true; clearTimeout(timer); a.removeAttribute('src'); resolve(ok); };
+      const timer = setTimeout(() => end(false), 5000);
+      a.preload = 'metadata';
+      a.addEventListener('loadedmetadata', () => end(true), { once: true });
+      a.addEventListener('error', () => end(false), { once: true });
+      a.src = url;
+    });
+  }
+
   async function resolveBgmUrl(name) {
     if (name in bgmUrlCache) return bgmUrlCache[name];
     let found = null;
     outer: for (const dir of BGM_DIRS) {
       for (const ext of BGM_EXTS) {
         const url = `${dir}${name}.${ext}`;
-        try {
-          const res = await fetch(url, { method: 'HEAD' });
-          const type = res.headers.get('content-type') || '';
-          // Một số máy chủ trả trang chủ (200) cho đường dẫn không tồn tại: chỉ nhận nếu đúng là file âm thanh
-          if (res.ok && /audio|ogg|mpeg|octet-stream/i.test(type)) { found = url; break outer; }
-        } catch (_) { /* không có file này, thử đường dẫn tiếp theo */ }
+        if (await probeAudio(url)) { found = url; break outer; }
       }
     }
     bgmUrlCache[name] = found;
@@ -3435,6 +3454,7 @@
     lastTime: 0,
     score: 0,
     sessionEarned: 0,
+    runId: null,
     groundScroll: 0,
     cloudScroll: 0,
     bird: { x: 0, y: 0, vy: 0, rot: 0, wing: 0 },
@@ -3486,6 +3506,7 @@
     const groundH = Math.max(58, Math.floor(h * 0.13));
     flappy.phase = 'ready';
     flappy.score = 0;
+    flappy.runId = null;
     flappy.pipes = [];
     flappy.pipeTimer = 0;
     flappy.bird = {
@@ -3508,24 +3529,55 @@
       flappy.phase = 'playing';
       flappyReadyEl.classList.add('hidden');
       flappy.pipeTimer = 0.65;
+      if (SYNC.isConfigured && SECURE && SECURE.isReady()) {
+        const myRoundScore = flappy.score;
+        flappy.runId = null;
+        SECURE.startFlappy().then(res => {
+          if (res && res.ok && res.runId && flappy.phase === 'playing' && flappy.score >= myRoundScore) {
+            flappy.runId = res.runId;
+          }
+        });
+      }
     }
     flappy.bird.vy = -410;
     playFlapSound();
   }
 
-  function flappyDie() {
+  async function flappyDie() {
     if (flappy.phase === 'dead') return;
     flappy.phase = 'dead';
     playFlappyHitSound();
-    const earned = flappy.score * FLAPPY_REWARD_PER_POINT;
-    if (flappy.score > userState.flappyBest) userState.flappyBest = flappy.score;
-    if (earned > 0) {
-      flappy.sessionEarned += earned;
-      userState.balance += earned;
+    const finalScore = flappy.score;
+    let earned = finalScore * FLAPPY_REWARD_PER_POINT;
+
+    if (SYNC.isConfigured && SECURE && SECURE.isReady()) {
+      if (finalScore > 0 && flappy.runId) {
+        const res = await SECURE.endFlappy(flappy.runId, finalScore);
+        flappy.runId = null;
+        if (res && res.ok) {
+          earned = Number(res.reward || 0);
+          userState.balance = Number(res.balance);
+          userState.flappyBest = Number(res.flappyBest || userState.flappyBest);
+          flappy.sessionEarned += earned;
+        } else {
+          earned = 0;
+          showToast((res && res.error) || 'Không xác thực được lượt Flappy Bird.', 'error');
+        }
+      } else {
+        earned = 0;
+      }
+      syncBalanceAndStats(true);
+    } else {
+      if (finalScore > userState.flappyBest) userState.flappyBest = finalScore;
+      if (earned > 0) {
+        flappy.sessionEarned += earned;
+        userState.balance += earned;
+      }
+      syncBalanceAndStats();
     }
-    syncBalanceAndStats();
+
     flappySessionEarnedEl.textContent = `+${fmtNum(flappy.sessionEarned)}`;
-    flappyEndScoreEl.textContent = String(flappy.score);
+    flappyEndScoreEl.textContent = String(finalScore);
     flappyEndEarnEl.textContent = `+${fmtNum(earned)}`;
     flappyBestScoreEl.textContent = String(userState.flappyBest);
     flappyEndSessionEl.textContent = `+${fmtNum(flappy.sessionEarned)}`;
@@ -3935,28 +3987,44 @@
   });
 
   // GỬI KÉT (Main balance -> Safe)
-  document.getElementById('btn-vault-deposit').addEventListener('click', () => {
+  document.getElementById('btn-vault-deposit').addEventListener('click', async () => {
     const amt = parseBetInput(vaultAmountInput.value);
     if (amt <= 0) return showVaultMsg(vaultFeedbackEl, 'Vui lòng nhập số tiền cần gửi két!', false);
     if (amt > userState.balance) return showVaultMsg(vaultFeedbackEl, 'Số dư tài khoản không đủ!', false);
-    userState.balance -= amt;
-    userState.safeBalance += amt;
+    if (SYNC.isConfigured && SECURE && SECURE.isReady()) {
+      const res = await SECURE.transferVault('deposit', amt);
+      if (!res || !res.ok) return showVaultMsg(vaultFeedbackEl, (res && res.error) || 'Lỗi gửi két!', false);
+      userState.balance = Number(res.balance);
+      userState.safeBalance = Number(res.safeBalance);
+      syncBalanceAndStats(true);
+    } else {
+      userState.balance -= amt;
+      userState.safeBalance += amt;
+      syncBalanceAndStats();
+    }
     vaultAmountInput.value = '';
-    syncBalanceAndStats();
     syncVaultUI();
     playCashoutSound(amt);
     showVaultMsg(vaultFeedbackEl, `Đã gửi ${fmtNum(amt)} xu vào Két Sắt!`, true);
   });
 
   // RÚT KÉT (Safe -> Main balance)
-  document.getElementById('btn-vault-withdraw').addEventListener('click', () => {
+  document.getElementById('btn-vault-withdraw').addEventListener('click', async () => {
     const amt = parseBetInput(vaultAmountInput.value);
     if (amt <= 0) return showVaultMsg(vaultFeedbackEl, 'Vui lòng nhập số tiền cần rút két!', false);
     if (amt > userState.safeBalance) return showVaultMsg(vaultFeedbackEl, 'Số tiền trong két không đủ!', false);
-    userState.safeBalance -= amt;
-    userState.balance += amt;
+    if (SYNC.isConfigured && SECURE && SECURE.isReady()) {
+      const res = await SECURE.transferVault('withdraw', amt);
+      if (!res || !res.ok) return showVaultMsg(vaultFeedbackEl, (res && res.error) || 'Lỗi rút két!', false);
+      userState.balance = Number(res.balance);
+      userState.safeBalance = Number(res.safeBalance);
+      syncBalanceAndStats(true);
+    } else {
+      userState.safeBalance -= amt;
+      userState.balance += amt;
+      syncBalanceAndStats();
+    }
     vaultAmountInput.value = '';
-    syncBalanceAndStats();
     syncVaultUI();
     playTone(720, 0.12, 'triangle', 0.1);
     showVaultMsg(vaultFeedbackEl, `Đã rút ${fmtNum(amt)} xu từ Két Sắt về tài khoản!`, true);

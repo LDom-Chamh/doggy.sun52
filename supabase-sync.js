@@ -550,6 +550,7 @@
 
   window.SkyAceSync = {
     isConfigured,
+    getClient: () => client,
     state: syncState,
     init,
     getServerNowMs,

@@ -1,9 +1,7 @@
 /**
- * SKYACE MINIGAME — CLIENT HELPER CHO BỘ RPC CHỐNG BUFF TIỀN
- * Cách dùng:
- *   1. Chạy file schema.sql mới trên Supabase SQL Editor.
- *   2. Nhúng file này sau supabase-sync.js trong index.html (hoặc gộp các hàm vào SkyAceSync).
- *   3. Thay chỗ trừ/cộng tiền trực tiếp trong app.js / sicbo.js bằng các hàm bên dưới.
+ * SKYACE MINIGAME — CLIENT HELPER CHO BỘ RPC CHỐNG BUFF TIỀN (v2)
+ * Đã sửa key session khớp với app.js ('skyace_session_v1')
+ * và hỗ trợ check thời gian Flappy Bird + đối chiếu kết quả Crash/Tài Xỉu/Sicbo.
  */
 
 (function () {
@@ -17,10 +15,14 @@
   }
 
   function getSession() {
-    // Khớp với key lưu session hiện có của dự án
-    const key = (localStorage.getItem('skyace_session_user_v1') || '').trim().toLowerCase();
+    const key = (localStorage.getItem('skyace_session_v1') || '').trim().toLowerCase();
     const hash = localStorage.getItem('skyace_session_hash_v1') || '';
     return { usernameKey: key, passwordHash: hash };
+  }
+
+  function isReady() {
+    const s = getSession();
+    return Boolean(getClient() && s.usernameKey && s.passwordHash);
   }
 
   async function callRpc(name, params) {
@@ -32,6 +34,8 @@
   }
 
   window.SkyAceSecure = {
+    isReady,
+
     /**
      * Lưu cài đặt cá nhân (không gửi số dư lên server)
      */
@@ -46,7 +50,7 @@
         p_phone: phone || '',
         p_sound_on: soundOn !== false,
         p_music_on: musicOn !== false,
-        p_history: Array.isArray(history) ? history.slice(-50) : []
+        p_history: Array.isArray(history) ? history.slice(0, 50) : []
       });
     },
 
@@ -70,20 +74,22 @@
      * @param {'crash'|'taixiu'|'striker'|'wheel'|'mines'|'sicbo'} game
      * @param {number} amount
      * @param {string} [roundId]
+     * @param {string} [pick] - Ví dụ 'tai' | 'xiu' cho Tài Xỉu / Sicbo
      */
-    placeBet(game, amount, roundId) {
+    placeBet(game, amount, roundId, pick) {
       const s = getSession();
       return callRpc('place_game_bet', {
         p_username_key: s.usernameKey,
         p_password_hash: s.passwordHash,
         p_game: game,
         p_amount: Math.floor(Number(amount) || 0),
-        p_round_id: roundId ? String(roundId) : ''
+        p_round_id: roundId ? String(roundId) : '',
+        p_pick: pick ? String(pick).toLowerCase() : ''
       });
     },
 
     /**
-     * Chốt kết quả tay cược (server tự kiểm tra trần hệ số + chống nhận thưởng 2 lần)
+     * Chốt tay cược (server tự đối chiếu Crash/Tài Xỉu/Sicbo + chống replay)
      * @param {string} betId
      * @param {'won'|'lost'|'refunded'} outcome
      * @param {number} [mult]
@@ -100,20 +106,33 @@
     },
 
     /**
-     * Nhận thưởng Flappy Bird (cooldown 10s, tối đa 200 điểm/lượt)
+     * Bắt đầu 1 ván Flappy Bird trên server để lưu mốc thời gian thực
+     */
+    startFlappy() {
+      const s = getSession();
+      return callRpc('start_flappy_run', {
+        p_username_key: s.usernameKey,
+        p_password_hash: s.passwordHash
+      });
+    },
+
+    /**
+     * Kết thúc ván Flappy Bird (server kiểm tra điểm có khớp thời gian bay thật không)
+     * @param {string} runId
      * @param {number} score
      */
-    claimFlappy(score) {
+    endFlappy(runId, score) {
       const s = getSession();
-      return callRpc('claim_flappy_reward', {
+      return callRpc('end_flappy_run', {
         p_username_key: s.usernameKey,
         p_password_hash: s.passwordHash,
+        p_run_id: runId,
         p_score: Math.floor(Number(score) || 0)
       });
     },
 
     /**
-     * Lấy bảng xếp hạng top 10 (score trả về kiểu numeric, ép Number() khi hiển thị)
+     * Lấy bảng xếp hạng top 10 (score kiểu numeric -> ép Number())
      */
     async getLeaderboard() {
       const sb = getClient();
