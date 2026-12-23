@@ -18,7 +18,7 @@
   const CHARITY_QUOTES = [
     'Có thể có những thứ bạn cho là không cần hoặc bình thường',
     'Nhưng đó lại có thể là cả 1 ước mơ của người khác',
-    'Hãy cảm thấy may mắn khi còn có nhiều người đang khổ hơn bạn'
+    'Hãy cảm thấy may mắn vì ngoài kia có những mảnh đời khổ cực hơn bạn nhiều'
   ];
 
   const BGM_CANDIDATES = [
