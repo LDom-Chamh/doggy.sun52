@@ -1071,10 +1071,7 @@
     });
   }
 
-  // Custom Balance Editor Modal (legacy modal kept for safety; main button now launches Flappy Bird)
-  const balanceModal = document.getElementById('balance-modal');
-  const customBalanceInput = document.getElementById('custom-balance-input');
-
+  // Nút KIẾM TIỀN ở sảnh mở Flappy Bird (đã xóa hoàn toàn modal sửa số dư cũ)
   document.getElementById('btn-edit-balance').addEventListener('click', () => {
     // Khách chưa có tài khoản thì không được kiếm tiền: mở đăng nhập/đăng ký trước
     if (!currentUsername) {
@@ -1082,31 +1079,6 @@
       return;
     }
     enterFlappyGame();
-  });
-  document.getElementById('btn-close-balance-modal').addEventListener('click', () => {
-    balanceModal.classList.add('hidden');
-  });
-  balanceModal.addEventListener('click', e => {
-    if (e.target === balanceModal) balanceModal.classList.add('hidden');
-  });
-
-  customBalanceInput.addEventListener('input', () => {
-    const val = parseBetInput(customBalanceInput.value);
-    customBalanceInput.value = val ? fmtNum(val) : '';
-  });
-
-  document.querySelectorAll('.preset-bal-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      customBalanceInput.value = fmtNum(Number(btn.dataset.val));
-    });
-  });
-
-  document.getElementById('btn-save-balance').addEventListener('click', () => {
-    const newBal = parseBetInput(customBalanceInput.value);
-    userState.balance = Math.max(0, newBal);
-    syncBalanceAndStats();
-    balanceModal.classList.add('hidden');
-    playCashoutSound();
   });
 
   // ==================== LOBBY / SCREEN NAVIGATION ====================
