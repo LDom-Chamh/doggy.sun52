@@ -1,37 +1,82 @@
 (function () {
   'use strict';
 
+  const SEEN_STORAGE_KEY = 'sun52_seen_announcement_ids_v2';
+  const LEGACY_SEEN_KEY = 'sun52_seen_announcement_id';
+
   function getConfig() {
     const raw = (window.GAME_CONFIG && window.GAME_CONFIG.announcements) || {};
     const items = Array.isArray(raw.items) ? raw.items.filter(Boolean) : [];
     const autoSec = Number(raw.autoCloseSeconds);
     return {
       enabled: raw.enabled === true,
-      showOnce: raw.showOnce !== false, // Mặc định: chỉ tự hiện 1 lần cho mỗi bài (lưu theo id)
+      showOnce: raw.showOnce !== false,
       autoCloseSeconds: Number.isFinite(autoSec) && autoSec > 0 ? Math.round(autoSec) : 10,
       items
     };
-
   }
 
-  const SEEN_STORAGE_KEY = 'sun52_seen_announcement_id';
+  function getSupabaseClient() {
+    if (window.SkyAceSync && typeof window.SkyAceSync.getClient === 'function') {
+      return window.SkyAceSync.getClient();
+    }
+    return null;
+  }
 
   function getItemKey(item) {
-    return String((item && (item.id || item.title)) || 'default').trim();
+    if (!item) return 'default';
+    if (item.source === 'db' || item.id !== undefined && item.id !== null) {
+      return 'db:' + String(item.id).trim();
+    }
+    return 'cfg:' + String(item.title || 'default').trim();
+  }
+
+  function getSeenSet() {
+    const set = new Set();
+    try {
+      const raw = localStorage.getItem(SEEN_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) arr.forEach(x => set.add(String(x)));
+      }
+      const legacy = localStorage.getItem(LEGACY_SEEN_KEY);
+      if (legacy) set.add(String(legacy).trim());
+    } catch (_) {}
+    return set;
   }
 
   function hasSeenItem(item) {
-    try {
-      return localStorage.getItem(SEEN_STORAGE_KEY) === getItemKey(item);
-    } catch (_) {
-      return false;
-    }
+    const key = getItemKey(item);
+    const seen = getSeenSet();
+    if (seen.has(key)) return true;
+    // Tương thích với ID cũ không có prefix 'db:'
+    if (item && item.id != null && seen.has(String(item.id).trim())) return true;
+    return false;
   }
 
   function markItemSeen(item) {
     try {
-      localStorage.setItem(SEEN_STORAGE_KEY, getItemKey(item));
+      const seen = getSeenSet();
+      seen.add(getItemKey(item));
+      // Giữ tối đa 100 id gần nhất
+      const arr = Array.from(seen).slice(-100);
+      localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(arr));
     } catch (_) {}
+  }
+
+  function normalizeDbRow(row) {
+    return {
+      source: 'db',
+      id: row.id,
+      title: row.title || 'Thông báo',
+      content: row.content || '',
+      preview: row.preview || '',
+      date: row.display_date || '',
+      pinned: row.pinned === true,
+      forcePopup: row.force_popup !== false,
+      autoCloseSeconds: Number(row.auto_close_seconds) > 0 ? Math.round(Number(row.auto_close_seconds)) : 10,
+      createdAt: row.created_at || ''
+    };
   }
 
   function escapeHtml(str) {
@@ -60,6 +105,7 @@
 
   let isLocked = false;
   let countdownTimer = null;
+  let currentItems = [];
 
   function buildModalElements() {
     const backdrop = document.createElement('div');
@@ -119,10 +165,10 @@
     ui.backdrop.classList.add('ann-hidden');
   }
 
-  function openAutoPopup(ui, cfg) {
-    if (!cfg.items.length) return;
-    const item = cfg.items.find(x => x.pinned) || cfg.items[0];
-    let remaining = cfg.autoCloseSeconds;
+  function openAutoPopup(ui, item, fallbackSec) {
+    if (!item || isLocked) return;
+    const autoSec = Number(item.autoCloseSeconds) > 0 ? Math.round(Number(item.autoCloseSeconds)) : fallbackSec;
+    let remaining = autoSec;
 
     clearCountdown();
     isLocked = true;
@@ -145,10 +191,9 @@
     ui.progressBar.style.transform = 'scaleX(1)';
     ui.backdrop.classList.remove('ann-hidden');
 
-    // Khởi động thanh tiến trình thu nhỏ mượt theo đúng số giây
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        ui.progressBar.style.transitionDuration = cfg.autoCloseSeconds * 1000 + 'ms';
+        ui.progressBar.style.transitionDuration = autoSec * 1000 + 'ms';
         ui.progressBar.style.transform = 'scaleX(0)';
       });
     });
@@ -168,12 +213,12 @@
     }, 1000);
   }
 
-  function openListModal(ui, cfg) {
+  function openListModal(ui, items) {
     if (isLocked) return;
     clearCountdown();
 
     ui.title.textContent = 'Thông báo';
-    ui.subtitle.textContent = cfg.items.length
+    ui.subtitle.textContent = items.length
       ? 'Bấm vào từng bài để xem đầy đủ nội dung'
       : 'Hiện chưa có thông báo nào';
     ui.closeBtn.disabled = false;
@@ -181,10 +226,10 @@
     ui.progressTrack.style.display = 'none';
     ui.footer.style.display = 'none';
 
-    if (!cfg.items.length) {
+    if (!items.length) {
       ui.body.innerHTML = '<div class="ann-empty">Chưa có bài thông báo nào.</div>';
     } else {
-      ui.body.innerHTML = cfg.items.map((item, idx) => {
+      ui.body.innerHTML = items.map((item, idx) => {
         const preview = getPreviewText(item);
         const pinHtml = item.pinned ? '<span class="ann-pin-badge">Ghim</span>' : '';
         const dateHtml = item.date ? '<span>' + escapeHtml(item.date) + '</span>' : '';
@@ -219,18 +264,79 @@
       });
     }
 
+    // Đánh dấu đã đọc các bài hiện tại để tắt chấm đỏ
+    items.forEach(markItemSeen);
     ui.backdrop.classList.remove('ann-hidden');
   }
 
-  function init() {
+  function updateBellDot(bellBtn, items) {
+    if (!bellBtn) return;
+    const dot = bellBtn.querySelector('.ann-bell-dot');
+    if (!dot) return;
+    const hasUnread = items.some(item => !hasSeenItem(item));
+    dot.style.display = hasUnread ? '' : 'none';
+  }
+
+  function sortItems(items) {
+    return items.slice().sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      const ta = Date.parse(a.createdAt || '') || 0;
+      const tb = Date.parse(b.createdAt || '') || 0;
+      if (tb !== ta) return tb - ta;
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+  }
+
+  async function fetchDbAnnouncements() {
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    try {
+      const { data, error } = await sb
+        .from('announcements')
+        .select('*')
+        .eq('is_active', true)
+        .order('pinned', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (error || !Array.isArray(data)) return null;
+      return data.map(normalizeDbRow);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function subscribeRealtime(ui, bellBtn, fallbackSec) {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    sb.channel('skyace-announcements-live')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'announcements' },
+        payload => {
+          const row = payload && payload.new;
+          if (!row || row.is_active === false) return;
+          const item = normalizeDbRow(row);
+          if (currentItems.some(x => getItemKey(x) === getItemKey(item))) return;
+          currentItems = sortItems([item, ...currentItems]);
+          updateBellDot(bellBtn, currentItems);
+          if (item.forcePopup && !hasSeenItem(item)) {
+            openAutoPopup(ui, item, fallbackSec);
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  async function init() {
     const cfg = getConfig();
     const ui = buildModalElements();
+    const bellBtn = document.getElementById('btn-lobby-announcements');
 
     ui.closeBtn.addEventListener('click', () => closeModal(ui, false));
-    ui.backdrop.addEventListener('click', (e) => {
+    ui.backdrop.addEventListener('click', e => {
       if (e.target === ui.backdrop) closeModal(ui, false);
     });
-    document.addEventListener('keydown', (e) => {
+    document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !ui.backdrop.classList.contains('ann-hidden')) {
         if (isLocked) {
           e.preventDefault();
@@ -241,26 +347,31 @@
       }
     });
 
-    const bellBtn = document.getElementById('btn-lobby-announcements');
     if (bellBtn) {
-      bellBtn.addEventListener('click', () => {
-        const dot = bellBtn.querySelector('.ann-bell-dot');
-        if (dot) dot.style.display = 'none';
-        openListModal(ui, getConfig());
+      bellBtn.addEventListener('click', async () => {
+        const fresh = await fetchDbAnnouncements();
+        if (fresh && fresh.length) currentItems = sortItems(fresh);
+        openListModal(ui, currentItems);
+        updateBellDot(bellBtn, currentItems);
       });
     }
 
-    const targetItem = cfg.items.find(x => x.pinned) || cfg.items[0];
-    const alreadySeen = targetItem ? hasSeenItem(targetItem) : false;
+    // Ưu tiên tải thông báo từ Supabase (không mất bài cũ khi đăng bài mới)
+    const dbItems = await fetchDbAnnouncements();
+    currentItems = dbItems && dbItems.length
+      ? sortItems(dbItems)
+      : cfg.items.map(x => ({ ...x, source: 'cfg', forcePopup: cfg.enabled }));
 
-    if (bellBtn && targetItem && alreadySeen) {
-      const dot = bellBtn.querySelector('.ann-bell-dot');
-      if (dot) dot.style.display = 'none';
+    updateBellDot(bellBtn, currentItems);
+
+    // Tự động ép xem bài mới nhất có forcePopup=true mà máy này chưa xem
+    const unreadPopup = currentItems.find(item => item.forcePopup !== false && !hasSeenItem(item));
+    if (unreadPopup && (dbItems ? true : cfg.enabled)) {
+      openAutoPopup(ui, unreadPopup, cfg.autoCloseSeconds);
     }
 
-    if (cfg.enabled && targetItem && (!cfg.showOnce || !alreadySeen)) {
-      openAutoPopup(ui, cfg);
-    }
+    // Nhận thông báo mới ngay lập tức nếu người chơi đang mở web
+    subscribeRealtime(ui, bellBtn, cfg.autoCloseSeconds);
   }
 
   if (document.readyState === 'loading') {
