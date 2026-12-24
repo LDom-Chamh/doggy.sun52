@@ -2031,7 +2031,9 @@
   const txIsActive = () => txIsOpen() || tx.myBets.length > 0;
   const TX_BET_SECONDS = 30;
   const TX_RESULT_SECONDS = 12;
+  const TX_LOCK_SECONDS = 5;
   const TX_PAYOUT = 1.98;
+  const txIsLocked = () => tx.phase === 'betting' && tx.secondsLeft <= TX_LOCK_SECONDS;
 
   const tx = {
     roundId: 4239434,
@@ -2043,6 +2045,15 @@
     betXiu: 0,
     poolTai: 420150000,
     poolXiu: 398420000,
+    baseTai: 0,
+    baseXiu: 0,
+    basePlayersTai: 0,
+    basePlayersXiu: 0,
+    realTai: 0,
+    realXiu: 0,
+    realPlayersTai: 0,
+    realPlayersXiu: 0,
+    lastPoolSyncAt: 0,
     playersTai: 1420,
     playersXiu: 1385,
     moBat: true,
@@ -2194,13 +2205,31 @@
     txSelectedSideLabelEl.textContent = tx.selectedSide === 'tai' ? 'TÀI' : (tx.selectedSide === 'xiu' ? 'XỈU' : 'Chưa chọn cửa');
     txPendingAmountEl.textContent = fmtNum(tx.pendingAmount);
 
+    const locked = txIsLocked();
+    const txConfirmBtnEl = document.getElementById('tx-btn-confirm');
+    const txAllInBtnEl = document.getElementById('tx-btn-allin');
+    if (txConfirmBtnEl) {
+      txConfirmBtnEl.disabled = locked || tx.phase !== 'betting';
+      txConfirmBtnEl.textContent = locked ? `KHÓA CƯỢC (${tx.secondsLeft}s)` : 'ĐẶT CƯỢC';
+      txConfirmBtnEl.style.opacity = locked ? '0.55' : '';
+    }
+    if (txAllInBtnEl) txAllInBtnEl.disabled = locked || tx.phase !== 'betting';
+    txPickTaiBtn.disabled = locked || tx.phase !== 'betting';
+    txPickXiuBtn.disabled = locked || tx.phase !== 'betting';
+    document.querySelectorAll('.tx-chip').forEach(b => { b.disabled = locked || tx.phase !== 'betting'; });
+
     if (tx.phase === 'betting') {
       txTimerEl.classList.remove('hidden');
       txDiceGroupEl.classList.add('hidden');
       txLidEl.classList.add('hidden');
       txTimerEl.textContent = String(tx.secondsLeft).padStart(2, '0');
-      fmStatusPill.textContent = String(tx.secondsLeft);
+      txTimerEl.style.color = locked ? '#fb7185' : '';
+      txTimerEl.style.textShadow = locked ? '0 0 12px rgba(244,63,94,0.8)' : '';
+      fmStatusPill.textContent = locked ? `🔒${tx.secondsLeft}` : String(tx.secondsLeft);
       fmStatusPill.classList.remove('is-tai', 'is-xiu');
+    } else {
+      txTimerEl.style.color = '';
+      txTimerEl.style.textShadow = '';
     }
   }
 
@@ -2258,10 +2287,19 @@
     });
   });
 
-  txPickTaiBtn.addEventListener('click', () => { tx.selectedSide = tx.selectedSide === 'tai' ? null : 'tai'; renderTxUI(); });
-  txPickXiuBtn.addEventListener('click', () => { tx.selectedSide = tx.selectedSide === 'xiu' ? null : 'xiu'; renderTxUI(); });
+  txPickTaiBtn.addEventListener('click', () => {
+    if (txIsLocked()) return showToast('Đã khóa cược (5 giây cuối)!', 'error');
+    tx.selectedSide = tx.selectedSide === 'tai' ? null : 'tai';
+    renderTxUI();
+  });
+  txPickXiuBtn.addEventListener('click', () => {
+    if (txIsLocked()) return showToast('Đã khóa cược (5 giây cuối)!', 'error');
+    tx.selectedSide = tx.selectedSide === 'xiu' ? null : 'xiu';
+    renderTxUI();
+  });
   document.querySelectorAll('.tx-chip').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (tx.phase !== 'betting' || txIsLocked()) return showToast('Đã khóa cược (5 giây cuối)!', 'error');
       if (!tx.selectedSide) tx.selectedSide = 'tai';
       tx.pendingAmount += Number(btn.dataset.val);
       playTone(540, 0.04, 'sine', 0.05);
@@ -2269,6 +2307,7 @@
     });
   });
   document.getElementById('tx-btn-allin').addEventListener('click', () => {
+    if (tx.phase !== 'betting' || txIsLocked()) return showToast('Đã khóa cược (5 giây cuối)!', 'error');
     if (!tx.selectedSide) tx.selectedSide = 'tai';
     tx.pendingAmount = userState.balance;
     renderTxUI();
@@ -2276,16 +2315,50 @@
   document.getElementById('tx-btn-cancel').addEventListener('click', () => { tx.pendingAmount = 0; renderTxUI(); });
   document.getElementById('tx-btn-confirm').addEventListener('click', () => {
     if (tx.phase !== 'betting') return showToast('Hết thời gian đặt cược Tài Xỉu!', 'error');
+    if (txIsLocked()) return showToast('Đã khóa cược trong 5 giây cuối!', 'error');
     if (!tx.selectedSide) return showToast('Hãy chọn cửa TÀI hoặc XỈU!', 'error');
     if (tx.pendingAmount < 1000) return showToast('Tiền cược tối thiểu 1,000!', 'error');
     if (userState.balance < tx.pendingAmount) return showToast('Không đủ số dư!', 'error');
-    userState.balance -= tx.pendingAmount;
+    const betAmt = tx.pendingAmount;
+    const betSide = tx.selectedSide;
+    const betRound = tx.roundId;
+    userState.balance -= betAmt;
     userState.totalBets += 1;
-    const isTai = tx.selectedSide === 'tai';
-    tx.myBets.push({ side: tx.selectedSide, start: isTai ? tx.poolTai : tx.poolXiu, amt: tx.pendingAmount });
-    if (isTai) { tx.betTai += tx.pendingAmount; tx.poolTai += tx.pendingAmount; }
-    else { tx.betXiu += tx.pendingAmount; tx.poolXiu += tx.pendingAmount; }
-    if (SYNC.isConfigured) SYNC.broadcastTxBet(tx.roundId, tx.selectedSide, tx.pendingAmount);
+    const isTai = betSide === 'tai';
+    tx.myBets.push({ side: betSide, start: isTai ? tx.poolTai : tx.poolXiu, amt: betAmt });
+    if (isTai) {
+      tx.betTai += betAmt;
+      tx.realTai += betAmt;
+      tx.realPlayersTai += 1;
+      tx.poolTai = (tx.baseTai || tx.poolTai) + tx.realTai;
+      tx.playersTai = (tx.basePlayersTai || tx.playersTai) + tx.realPlayersTai;
+    } else {
+      tx.betXiu += betAmt;
+      tx.realXiu += betAmt;
+      tx.realPlayersXiu += 1;
+      tx.poolXiu = (tx.baseXiu || tx.poolXiu) + tx.realXiu;
+      tx.playersXiu = (tx.basePlayersXiu || tx.playersXiu) + tx.realPlayersXiu;
+    }
+    if (SYNC.isConfigured) {
+      SYNC.broadcastTxBet(betRound, betSide, betAmt);
+      if (typeof SYNC.recordTxRoundBet === 'function') {
+        SYNC.recordTxRoundBet(betRound, currentUsername || 'Khách', betSide, betAmt).then(pool => {
+          if (pool && pool.roundId === tx.roundId) {
+            tx.realTai = Math.max(tx.realTai, pool.totalTai);
+            tx.realXiu = Math.max(tx.realXiu, pool.totalXiu);
+            tx.realPlayersTai = Math.max(tx.realPlayersTai, pool.countTai);
+            tx.realPlayersXiu = Math.max(tx.realPlayersXiu, pool.countXiu);
+            if (tx.baseTai || tx.baseXiu) {
+              tx.poolTai = tx.baseTai + tx.realTai;
+              tx.poolXiu = tx.baseXiu + tx.realXiu;
+              tx.playersTai = tx.basePlayersTai + tx.realPlayersTai;
+              tx.playersXiu = tx.basePlayersXiu + tx.realPlayersXiu;
+              renderTxUI();
+            }
+          }
+        });
+      }
+    }
     tx.pendingAmount = 0;
     syncBalanceAndStats();
     playTone(620, 0.06, 'triangle', 0.08);
@@ -2387,13 +2460,47 @@
     }, 1000);
   }
 
+  function applyTxSyncedPool(pool) {
+    if (!pool || pool.roundId !== tx.roundId) return;
+    tx.realTai = Math.max(0, Number(pool.totalTai) || 0);
+    tx.realXiu = Math.max(0, Number(pool.totalXiu) || 0);
+    tx.realPlayersTai = Math.max(0, Number(pool.countTai) || 0);
+    tx.realPlayersXiu = Math.max(0, Number(pool.countXiu) || 0);
+    if (tx.baseTai || tx.baseXiu) {
+      tx.poolTai = tx.baseTai + tx.realTai;
+      tx.poolXiu = tx.baseXiu + tx.realXiu;
+      tx.playersTai = tx.basePlayersTai + tx.realPlayersTai;
+      tx.playersXiu = tx.basePlayersXiu + tx.realPlayersXiu;
+    }
+    renderTxUI();
+  }
+
+  function refreshTxRoundPool(roundId) {
+    if (!SYNC.isConfigured || typeof SYNC.getTxRoundPool !== 'function') return;
+    tx.lastPoolSyncAt = Date.now();
+    SYNC.getTxRoundPool(roundId).then(pool => {
+      if (pool) applyTxSyncedPool(pool);
+    });
+  }
+
   function startNewTxRound() {
     tx.roundId += 1; tx.phase = 'betting'; tx.revealed = false; tx.secondsLeft = TX_BET_SECONDS;
     tx.betTai = 0; tx.betXiu = 0; tx.myBets = [];
-    tx.poolTai = 15000000 + Math.floor(Math.random() * 45000000);
-    tx.poolXiu = 15000000 + Math.floor(Math.random() * 45000000);
-    tx.playersTai = 180 + Math.floor(Math.random() * 220);
-    tx.playersXiu = 180 + Math.floor(Math.random() * 220);
+    tx.realTai = 0; tx.realXiu = 0; tx.realPlayersTai = 0; tx.realPlayersXiu = 0;
+    tx.lastPoolSyncAt = 0;
+    if (SYNC.isConfigured && SYNC.state && SYNC.state.ready && typeof SYNC.getTxBasePool === 'function') {
+      const bp = SYNC.getTxBasePool(tx.roundId, TX_BET_SECONDS);
+      tx.baseTai = bp.baseTai; tx.baseXiu = bp.baseXiu;
+      tx.basePlayersTai = bp.playersTai; tx.basePlayersXiu = bp.playersXiu;
+      tx.poolTai = bp.baseTai; tx.poolXiu = bp.baseXiu;
+      tx.playersTai = bp.playersTai; tx.playersXiu = bp.playersXiu;
+    } else {
+      tx.baseTai = 0; tx.baseXiu = 0; tx.basePlayersTai = 0; tx.basePlayersXiu = 0;
+      tx.poolTai = 15000000 + Math.floor(Math.random() * 45000000);
+      tx.poolXiu = 15000000 + Math.floor(Math.random() * 45000000);
+      tx.playersTai = 180 + Math.floor(Math.random() * 220);
+      tx.playersXiu = 180 + Math.floor(Math.random() * 220);
+    }
     txSideTaiEl.classList.remove('winner'); txSideXiuEl.classList.remove('winner');
     txLidEl.classList.add('hidden'); txResultTextEl.textContent = '';
     renderTxUI();
@@ -2412,10 +2519,20 @@
       if (s.phase === 'betting') {
         tx.phase = 'betting';
         tx.secondsLeft = s.secondsLeft;
-        tx.poolTai += Math.floor(Math.random() * 14000000);
-        tx.poolXiu += Math.floor(Math.random() * 14000000);
-        tx.playersTai += Math.floor(Math.random() * 25);
-        tx.playersXiu += Math.floor(Math.random() * 25);
+        if (typeof SYNC.getTxBasePool === 'function') {
+          const bp = SYNC.getTxBasePool(tx.roundId, s.secondsLeft);
+          tx.baseTai = bp.baseTai; tx.baseXiu = bp.baseXiu;
+          tx.basePlayersTai = bp.playersTai; tx.basePlayersXiu = bp.playersXiu;
+          tx.poolTai = bp.baseTai + tx.realTai;
+          tx.poolXiu = bp.baseXiu + tx.realXiu;
+          tx.playersTai = bp.playersTai + tx.realPlayersTai;
+          tx.playersXiu = bp.playersXiu + tx.realPlayersXiu;
+        }
+        // Đồng bộ tổng tiền cược thật từ Supabase khi mới vào phiên, định kỳ 2.5s và đúng lúc khóa cược 5s cuối
+        const now = Date.now();
+        if (!tx.lastPoolSyncAt || now - tx.lastPoolSyncAt > 2500 || s.secondsLeft === TX_LOCK_SECONDS) {
+          refreshTxRoundPool(tx.roundId);
+        }
         renderTxUI();
       } else {
         tx.secondsLeft = s.secondsLeft;
@@ -4154,11 +4271,29 @@
         else if (msg.room === 'taixiu') txChatAppend(msg.username, msg.message, true);
       });
 
-      // Nhận cược Tài Xỉu thật từ người chơi khác
+      // Tải tổng tiền cược thật hiện tại của phiên (cho người vào giữa phiên cân cửa)
+      refreshTxRoundPool(tx.roundId);
+
+      // Nhận cược Tài Xỉu thật realtime từ người chơi khác
       SYNC.joinTxPoolChannel(evt => {
         if (evt.roundId !== tx.roundId) return;
-        if (evt.side === 'tai') { tx.poolTai += evt.amount; tx.playersTai += 1; }
-        else if (evt.side === 'xiu') { tx.poolXiu += evt.amount; tx.playersXiu += 1; }
+        const amt = Math.max(0, Number(evt.amount) || 0);
+        if (evt.side === 'tai') {
+          tx.realTai += amt;
+          tx.realPlayersTai += 1;
+        } else if (evt.side === 'xiu') {
+          tx.realXiu += amt;
+          tx.realPlayersXiu += 1;
+        }
+        if (tx.baseTai || tx.baseXiu) {
+          tx.poolTai = tx.baseTai + tx.realTai;
+          tx.poolXiu = tx.baseXiu + tx.realXiu;
+          tx.playersTai = tx.basePlayersTai + tx.realPlayersTai;
+          tx.playersXiu = tx.basePlayersXiu + tx.realPlayersXiu;
+        } else {
+          if (evt.side === 'tai') { tx.poolTai += amt; tx.playersTai += 1; }
+          else if (evt.side === 'xiu') { tx.poolXiu += amt; tx.playersXiu += 1; }
+        }
         renderTxUI();
       });
     })();

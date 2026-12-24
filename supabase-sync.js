@@ -528,6 +528,63 @@
     });
   }
 
+  // Pool nền đồng bộ theo seed (giống hệt nhau trên mọi thiết bị để player tiền to vào cân cửa)
+  function getTxBasePool(roundId, secondsLeft) {
+    const elapsed = Math.max(0, Math.min(TX_BET_SEC, TX_BET_SEC - Number(secondsLeft || 0)));
+    const startTai = 15000000 + Math.floor(seededRand(`txpool:${roundId}:t0`) * 25000000);
+    const startXiu = 15000000 + Math.floor(seededRand(`txpool:${roundId}:x0`) * 25000000);
+    let baseTai = startTai;
+    let baseXiu = startXiu;
+    let playersTai = 180 + Math.floor(seededRand(`txpool:${roundId}:pt0`) * 120);
+    let playersXiu = 180 + Math.floor(seededRand(`txpool:${roundId}:px0`) * 120);
+    for (let s = 1; s <= elapsed; s++) {
+      baseTai += Math.floor(seededRand(`txpool:${roundId}:t:${s}`) * 8000000);
+      baseXiu += Math.floor(seededRand(`txpool:${roundId}:x:${s}`) * 8000000);
+      playersTai += Math.floor(seededRand(`txpool:${roundId}:pt:${s}`) * 14);
+      playersXiu += Math.floor(seededRand(`txpool:${roundId}:px:${s}`) * 14);
+    }
+    return { baseTai, baseXiu, playersTai, playersXiu };
+  }
+
+  async function getTxRoundPool(roundId) {
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('get_tx_round_pool', { p_round_id: Number(roundId) });
+      if (error || !data) return null;
+      return {
+        roundId: Number(data.roundId || roundId),
+        totalTai: Number(data.totalTai || 0),
+        totalXiu: Number(data.totalXiu || 0),
+        countTai: Number(data.countTai || 0),
+        countXiu: Number(data.countXiu || 0)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function recordTxRoundBet(roundId, username, side, amount) {
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('record_tx_round_bet', {
+        p_round_id: Number(roundId),
+        p_username: String(username || 'Khách'),
+        p_side: String(side || ''),
+        p_amount: Math.round(Number(amount) || 0)
+      });
+      if (error || !data || data.ok === false) return null;
+      return {
+        roundId: Number(data.roundId || roundId),
+        totalTai: Number(data.totalTai || 0),
+        totalXiu: Number(data.totalXiu || 0),
+        countTai: Number(data.countTai || 0),
+        countXiu: Number(data.countXiu || 0)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
 
   // ==================== DETERMINISTIC BOT CHAT (ĐỒNG BỘ MỌI THIẾT BỊ, 0 DB) ====================
   function getBotMessageForBucket(room, bucketIdx, cfg) {
@@ -572,6 +629,9 @@
     subscribeChat,
     joinTxPoolChannel,
     broadcastTxBet,
+    getTxBasePool,
+    getTxRoundPool,
+    recordTxRoundBet,
     getSicboDiceForRound,
     getSicboKeyForRound,
     getCurrentSicboState,
