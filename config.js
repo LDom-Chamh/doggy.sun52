@@ -163,7 +163,7 @@ window.GAME_CONFIG = {
         id: 'anti-cheat-notice',
         title: 'Thông báo về hành vi gian lận / buff tiền',
         date: '21/12/2026',
-        pinned: true,
+        pinned: false,
         preview: 'Game này lập ra là để chơi vui vẻ, không ngờ lại có một số anh em cheat...',
         content:
           'Game này lập ra là để chơi vui vẻ. Không ngờ lại có một số anh em cheat.\n\n' +
