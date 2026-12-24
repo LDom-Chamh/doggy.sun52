@@ -9,6 +9,42 @@
   const SYNC = window.SkyAceSync || { isConfigured: false };
   const SECURE = window.SkyAceSecure || null;
 
+  // Wrapper an toàn gọi RPC đặt/chốt cược server-side (chống F12 sửa tiền)
+  function secActive() {
+    return Boolean(SECURE && typeof SECURE.isReady === 'function' && SECURE.isReady());
+  }
+  function secApplyBalance(res) {
+    if (!res || !res.ok) return;
+    if (typeof res.balance === 'number' || (typeof res.balance === 'string' && res.balance !== '')) {
+      userState.balance = Number(res.balance);
+    }
+    if (typeof res.safeBalance === 'number' || (typeof res.safeBalance === 'string' && res.safeBalance !== '')) {
+      userState.safeBalance = Number(res.safeBalance);
+    }
+    if (typeof res.totalBets === 'number' || (typeof res.totalBets === 'string' && res.totalBets !== '')) {
+      userState.totalBets = Number(res.totalBets);
+    }
+    if (typeof syncBalanceAndStats === 'function') syncBalanceAndStats(true);
+  }
+  function secPlaceBet(game, amount, roundId, pick) {
+    if (!secActive()) return Promise.resolve(null);
+    return SECURE.placeBet(game, amount, roundId, pick).then(res => {
+      if (res && res.ok) secApplyBalance(res);
+      return res;
+    }).catch(() => ({ ok: false, error: 'Lỗi kết nối server.' }));
+  }
+  function secSettleBet(betPromiseOrId, outcome, mult) {
+    if (!secActive() || !betPromiseOrId) return Promise.resolve(null);
+    return Promise.resolve(betPromiseOrId).then(idOrRes => {
+      const betId = typeof idOrRes === 'string' ? idOrRes : (idOrRes && idOrRes.betId);
+      if (!betId) return null;
+      return SECURE.settleBet(betId, outcome, mult).then(res => {
+        if (res && res.ok) secApplyBalance(res);
+        return res;
+      });
+    }).catch(() => ({ ok: false, error: 'Lỗi kết nối server.' }));
+  }
+
   const INITIAL_HISTORY = [
     1.75, 3.11, 3.37, 1.64, 1.80, 2.25, 2.63, 1.05, 1.80, 1.22,
     1.65, 55.08, 10.79, 2.01, 1.43, 4.81, 17.21, 8.03, 1.31, 43.25
@@ -1205,6 +1241,8 @@
     amount: 10000,
     activeBet: 0,
     queuedBet: 0,
+    activeBetPromise: null,
+    queuedBetPromise: null,
     cashedOut: false,
     cashoutMult: 0,
     autoBet: false,
@@ -1409,7 +1447,22 @@
     p.activeBet = amount;
     p.cashedOut = false;
     p.cashoutMult = 0;
-    syncBalanceAndStats();
+    p.activeBetPromise = secActive() ? secPlaceBet('crash', amount, game.roundId, '').then(res => {
+      if (res && !res.ok) {
+        if (p.activeBet === amount && !p.cashedOut) {
+          userState.balance += amount;
+          p.activeBet = 0;
+          syncBalanceAndStats(true);
+          recomputeTotalBet();
+          renderPlayersList();
+          updateBetButtons();
+        }
+        showToast(res.error || 'Không đặt cược được trên server!', 'error');
+        return null;
+      }
+      return res;
+    }) : null;
+    syncBalanceAndStats(secActive());
     recomputeTotalBet();
     renderPlayersList();
     playTone(440, 0.06, 'sine', 0.07);
@@ -1423,7 +1476,14 @@
     const winAmount = Math.round(p.activeBet * mult);
     userState.balance += winAmount;
     if (mult > userState.bestMult) userState.bestMult = mult;
-    syncBalanceAndStats();
+    if (p.activeBetPromise) {
+      const bp = p.activeBetPromise;
+      p.activeBetPromise = null;
+      secSettleBet(bp, 'won', Number(mult.toFixed(4))).then(res => {
+        if (res && !res.ok) showToast(res.error || 'Không đối chiếu được tiền thắng!', 'error');
+      });
+    }
+    syncBalanceAndStats(secActive());
     renderPlayersList();
     updateBetButtons();
     playCashoutSound(winAmount);
@@ -1490,9 +1550,14 @@
       p.amount = inputAmt;
       if (game.phase === 'waiting') {
         if (p.activeBet > 0) {
+          if (p.activeBetPromise) {
+            const bp = p.activeBetPromise;
+            p.activeBetPromise = null;
+            secSettleBet(bp, 'refunded', 1);
+          }
           userState.balance += p.activeBet;
           p.activeBet = 0;
-          syncBalanceAndStats();
+          syncBalanceAndStats(secActive());
           recomputeTotalBet();
           renderPlayersList();
           updateBetButtons();
@@ -1504,16 +1569,35 @@
         cashOutPanel(p, game.multiplier);
       } else {
         if (p.queuedBet > 0) {
+          if (p.queuedBetPromise) {
+            const bp = p.queuedBetPromise;
+            p.queuedBetPromise = null;
+            secSettleBet(bp, 'refunded', 1);
+          }
           userState.balance += p.queuedBet;
           p.queuedBet = 0;
-          syncBalanceAndStats();
+          syncBalanceAndStats(secActive());
           updateBetButtons();
         } else {
           if (p.amount < 1000) return showToast('Cược tối thiểu là 1,000 xu!', 'error');
           if (userState.balance < p.amount) return showToast('Không đủ số dư!', 'error');
-          userState.balance -= p.amount;
-          p.queuedBet = p.amount;
-          syncBalanceAndStats();
+          const qAmt = p.amount;
+          userState.balance -= qAmt;
+          p.queuedBet = qAmt;
+          p.queuedBetPromise = secActive() ? secPlaceBet('crash', qAmt, game.roundId + 1, '').then(res => {
+            if (res && !res.ok) {
+              if (p.queuedBet === qAmt) {
+                userState.balance += qAmt;
+                p.queuedBet = 0;
+                syncBalanceAndStats(true);
+                updateBetButtons();
+              }
+              showToast(res.error || 'Không đặt cược được trên server!', 'error');
+              return null;
+            }
+            return res;
+          }) : null;
+          syncBalanceAndStats(secActive());
           updateBetButtons();
         }
       }
@@ -1633,7 +1717,9 @@
       p.cashoutMult = 0;
       if (p.queuedBet > 0) {
         p.activeBet = p.queuedBet;
+        p.activeBetPromise = p.queuedBetPromise;
         p.queuedBet = 0;
+        p.queuedBetPromise = null;
         userState.totalBets += 1;
       } else if (p.autoBet) {
         const amt = parseBetInput(p.inputEl.value) || p.amount;
@@ -1675,7 +1761,14 @@
     userState.history.unshift(game.crashPoint);
     if (userState.history.length > 60) userState.history.pop();
     renderHistory();
-    syncBalanceAndStats();
+    panels.forEach(p => {
+      if (p.activeBet > 0 && !p.cashedOut && p.activeBetPromise) {
+        const bp = p.activeBetPromise;
+        p.activeBetPromise = null;
+        secSettleBet(bp, 'lost', 0);
+      }
+    });
+    syncBalanceAndStats(secActive());
     updateBetButtons();
     playLaserSound();
     playExplosionSound();
@@ -2325,7 +2418,14 @@
     userState.balance -= betAmt;
     userState.totalBets += 1;
     const isTai = betSide === 'tai';
-    tx.myBets.push({ side: betSide, start: isTai ? tx.poolTai : tx.poolXiu, amt: betAmt });
+    const txBetPromise = secActive() ? secPlaceBet('taixiu', betAmt, betRound, betSide).then(res => {
+      if (res && !res.ok) {
+        showToast(res.error || 'Không đặt cược Tài Xỉu được!', 'error');
+        return null;
+      }
+      return res;
+    }) : null;
+    tx.myBets.push({ side: betSide, start: isTai ? tx.poolTai : tx.poolXiu, amt: betAmt, betPromise: txBetPromise, settled: false });
     if (isTai) {
       tx.betTai += betAmt;
       tx.realTai += betAmt;
@@ -2422,10 +2522,17 @@
     fmStatusPill.classList.add(res === 'tai' ? 'is-tai' : 'is-xiu');
 
     const stake = res === 'tai' ? tx.betTai : tx.betXiu;
+    // Chốt từng tay cược Tài Xỉu lên server để server tự đối chiếu xúc xắc & lưu balance thật
+    tx.myBets.forEach(bt => {
+      if (bt.settled || !bt.betPromise) return;
+      bt.settled = true;
+      const won = bt.side === res;
+      secSettleBet(bt.betPromise, won ? 'won' : 'lost', won ? TX_PAYOUT : 0);
+    });
     if (stake > 0) {
       const winTotal = Math.round(stake * TX_PAYOUT);
       userState.balance += winTotal;
-      syncBalanceAndStats();
+      syncBalanceAndStats(secActive());
       playCashoutSound(winTotal);
       showTxNotify({ type: 'win', title: `THẮNG • ${res === 'tai' ? 'TÀI' : 'XỈU'} ${sum}`, amount: `+${fmtNum(winTotal)}`, lines: [`Tiền cược ${fmtNum(stake)} • Lãi ${fmtNum(winTotal - stake)}`] });
     }
@@ -2878,7 +2985,12 @@
     userState.balance += amount;
     const mult = amount / striker.bet;
     if (mult > userState.bestMult) userState.bestMult = mult;
-    syncBalanceAndStats();
+    if (striker.betPromise) {
+      const bp = striker.betPromise;
+      striker.betPromise = null;
+      secSettleBet(bp, 'won', Number(mult.toFixed(4)));
+    }
+    syncBalanceAndStats(secActive());
     renderStrikerUI();
     playCashoutSound(amount);
     spawnFireworks(labelText === 'ĐỘC ĐẮC!' ? 8 : 4);
@@ -2909,6 +3021,13 @@
     }
     userState.balance -= striker.bet;
     userState.totalBets += 1;
+    striker.betPromise = secActive() ? secPlaceBet('striker', striker.bet, Date.now(), striker.mode || 'amateur').then(res => {
+      if (res && !res.ok) {
+        showStrikerToast(res.error || 'Không đặt cược được!', 'error');
+        return null;
+      }
+      return res;
+    }) : null;
     striker.step = 0;
     striker.lastWin = 0;
     striker.phase = 'aiming';
@@ -3021,6 +3140,11 @@
     } else {
       striker.gk.flash = 1;
       playSaveSound();
+      if (striker.betPromise) {
+        const bp = striker.betPromise;
+        striker.betPromise = null;
+        secSettleBet(bp, 'lost', 0);
+      }
       showStrikerBanner('BẮT ĐƯỢC!', 'Chúc bạn may mắn lần sau', true, 1250);
       setTimeout(() => {
         striker.phase = 'idle';
@@ -4522,7 +4646,14 @@
       }
       userState.balance -= mines.bet;
       userState.totalBets += 1;
-      syncBalanceAndStats();
+      mines.betPromise = secActive() ? secPlaceBet('mines', mines.bet, Date.now(), String(mines.mineCount)).then(res => {
+        if (res && !res.ok) {
+          showMinesToast(res.error || 'Không đặt cược được!', 'error');
+          return null;
+        }
+        return res;
+      }) : null;
+      syncBalanceAndStats(secActive());
 
       mines.bombs = new Set();
       while (mines.bombs.size < mines.mineCount) {
@@ -4546,7 +4677,12 @@
       if (mult > userState.bestMult) userState.bestMult = mult;
       mines.active = false;
       mines.roundOver = true;
-      syncBalanceAndStats();
+      if (mines.betPromise) {
+        const bp = mines.betPromise;
+        mines.betPromise = null;
+        secSettleBet(bp, 'won', Number(mult.toFixed(4)));
+      }
+      syncBalanceAndStats(secActive());
       playCashoutSound(payout);
       showMinesBanner(`+${fmtNum(payout)}đ`, `Rút thành công • ${mult.toFixed(2)}x`, 'win');
       showMinesToast(`Húp ${fmtNum(payout)}đ!`, 'win');
@@ -4561,6 +4697,11 @@
         mines.active = false;
         mines.roundOver = true;
         playTone(130, 0.32, 'sawtooth', 0.14);
+        if (mines.betPromise) {
+          const bp = mines.betPromise;
+          mines.betPromise = null;
+          secSettleBet(bp, 'lost', 0);
+        }
         showMinesBanner('NỔ MÌN!', `Mất ${fmtNum(mines.bet)}đ`, 'loss');
         showMinesToast('Đào trúng mìn rồi! Thử lại tay sau nhé.', 'error');
         renderMinesUI();
@@ -4931,7 +5072,14 @@
 
       userState.balance -= wheel.bet;
       userState.totalBets += 1;
-      syncBalanceAndStats();
+      wheel.betPromise = secActive() ? secPlaceBet('wheel', wheel.bet, Date.now(), '').then(res => {
+        if (res && !res.ok) {
+          showWheelToast(res.error || 'Không đặt cược được!', 'error');
+          return null;
+        }
+        return res;
+      }) : null;
+      syncBalanceAndStats(secActive());
 
       const winnerIdx = pickWheelWinnerIdx();
       const seg = WHEEL_SEGMENTS[winnerIdx];
@@ -4983,12 +5131,22 @@
           if (payout > 0) {
             userState.balance += payout;
             if (seg.mult > userState.bestMult) userState.bestMult = seg.mult;
-            syncBalanceAndStats();
+            if (wheel.betPromise) {
+              const bp = wheel.betPromise;
+              wheel.betPromise = null;
+              secSettleBet(bp, 'won', Number(seg.mult));
+            }
+            syncBalanceAndStats(secActive());
             playCashoutSound(payout);
             showWheelBanner(`+${fmtNum(payout)}đ`, `Trúng ô ${seg.label}!`, 'win');
             showWheelToast(`Trúng ${seg.label}! Cộng ${fmtNum(payout)}đ`, 'win');
           } else {
-            syncBalanceAndStats();
+            if (wheel.betPromise) {
+              const bp = wheel.betPromise;
+              wheel.betPromise = null;
+              secSettleBet(bp, 'lost', 0);
+            }
+            syncBalanceAndStats(secActive());
             playTone(170, 0.24, 'sawtooth', 0.1);
             showWheelBanner('x0', `Chúc may mắn tay sau!`, 'loss');
             showWheelToast('Ô x0 rồi, thử quay lại nhé!', 'error');
