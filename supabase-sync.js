@@ -531,17 +531,28 @@
   // Pool nền đồng bộ theo seed (giống hệt nhau trên mọi thiết bị để player tiền to vào cân cửa)
   function getTxBasePool(roundId, secondsLeft) {
     const elapsed = Math.max(0, Math.min(TX_BET_SEC, TX_BET_SEC - Number(secondsLeft || 0)));
-    const startTai = 15000000 + Math.floor(seededRand(`txpool:${roundId}:t0`) * 25000000);
-    const startXiu = 15000000 + Math.floor(seededRand(`txpool:${roundId}:x0`) * 25000000);
+    const startTai = 45000000 + Math.floor(seededRand(`txpool:${roundId}:t0`) * 65000000);
+    const startXiu = 45000000 + Math.floor(seededRand(`txpool:${roundId}:x0`) * 65000000);
     let baseTai = startTai;
     let baseXiu = startXiu;
-    let playersTai = 180 + Math.floor(seededRand(`txpool:${roundId}:pt0`) * 120);
-    let playersXiu = 180 + Math.floor(seededRand(`txpool:${roundId}:px0`) * 120);
+    let playersTai = 240 + Math.floor(seededRand(`txpool:${roundId}:pt0`) * 180);
+    let playersXiu = 240 + Math.floor(seededRand(`txpool:${roundId}:px0`) * 180);
     for (let s = 1; s <= elapsed; s++) {
-      baseTai += Math.floor(seededRand(`txpool:${roundId}:t:${s}`) * 8000000);
-      baseXiu += Math.floor(seededRand(`txpool:${roundId}:x:${s}`) * 8000000);
-      playersTai += Math.floor(seededRand(`txpool:${roundId}:pt:${s}`) * 14);
-      playersXiu += Math.floor(seededRand(`txpool:${roundId}:px:${s}`) * 14);
+      let addT = 6000000 + Math.floor(seededRand(`txpool:${roundId}:t:${s}`) * 20000000);
+      let addX = 6000000 + Math.floor(seededRand(`txpool:${roundId}:x:${s}`) * 20000000);
+      // Cơ chế đại gia vào lệnh lớn (đồng bộ theo seed trên mọi máy!)
+      const wT = seededRand(`txwhale:${roundId}:t:${s}`);
+      if (wT < 0.035) addT += 350000000 + Math.floor(seededRand(`txwhale:${roundId}:tv:${s}`) * 850000000);
+      else if (wT < 0.11) addT += 90000000 + Math.floor(seededRand(`txwhale:${roundId}:tv:${s}`) * 190000000);
+
+      const wX = seededRand(`txwhale:${roundId}:x:${s}`);
+      if (wX < 0.035) addX += 350000000 + Math.floor(seededRand(`txwhale:${roundId}:xv:${s}`) * 850000000);
+      else if (wX < 0.11) addX += 90000000 + Math.floor(seededRand(`txwhale:${roundId}:xv:${s}`) * 190000000);
+
+      baseTai += addT;
+      baseXiu += addX;
+      playersTai += 8 + Math.floor(seededRand(`txpool:${roundId}:pt:${s}`) * 28);
+      playersXiu += 8 + Math.floor(seededRand(`txpool:${roundId}:px:${s}`) * 28);
     }
     return { baseTai, baseXiu, playersTai, playersXiu };
   }

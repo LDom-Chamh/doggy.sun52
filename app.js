@@ -44,6 +44,17 @@
       });
     }).catch(() => ({ ok: false, error: 'Lỗi kết nối server.' }));
   }
+  function secRefundTxBet(betPromiseOrId, refundAmount) {
+    if (!secActive() || !betPromiseOrId || refundAmount <= 0 || !SECURE.refundTxBet) return Promise.resolve(null);
+    return Promise.resolve(betPromiseOrId).then(idOrRes => {
+      const betId = typeof idOrRes === 'string' ? idOrRes : (idOrRes && idOrRes.betId);
+      if (!betId) return null;
+      return SECURE.refundTxBet(betId, refundAmount).then(res => {
+        if (res && res.ok) secApplyBalance(res);
+        return res;
+      });
+    }).catch(() => ({ ok: false, error: 'Lỗi kết nối server.' }));
+  }
 
   const INITIAL_HISTORY = [
     1.75, 3.11, 3.37, 1.64, 1.80, 2.25, 2.63, 1.05, 1.80, 1.22,
@@ -2491,9 +2502,22 @@
     const refundFor = (side, poolEnd, excess, total) => {
       if (excess <= 0) return 0;
       let r = 0;
+      const cap = poolEnd - excess;
       tx.myBets.forEach(bt => {
         if (bt.side !== side) return;
-        r += Math.max(0, bt.start + bt.amt - Math.max(bt.start, poolEnd - excess));
+        const btRefund = Math.max(0, bt.start + bt.amt - Math.max(bt.start, cap));
+        if (btRefund > 0) {
+          const clamped = Math.min(btRefund, bt.amt);
+          r += clamped;
+          bt.refunded = (bt.refunded || 0) + clamped;
+          if (bt.refunded >= bt.amt) bt.settled = true;
+          if (bt.betPromise) {
+            bt.betPromise = bt.betPromise.then(res => {
+              if (!res || !res.betId) return res;
+              return secRefundTxBet(res.betId, clamped).then(() => res);
+            });
+          }
+        }
       });
       return Math.min(r, total);
     };
@@ -2504,7 +2528,7 @@
     if (refund > 0) {
       tx.betTai -= refundTai; tx.betXiu -= refundXiu;
       userState.balance += refund;
-      syncBalanceAndStats();
+      syncBalanceAndStats(secActive());
       if (txIsActive()) playRefundSound();
       showTxNotify({ type: 'refund', title: 'Hoàn tiền cân cửa', amount: `+${fmtNum(refund)}` });
     }

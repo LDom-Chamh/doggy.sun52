@@ -106,6 +106,21 @@
     },
 
     /**
+     * Hoàn tiền cân cửa Tài Xỉu (hỗ trợ hoàn một phần hoặc toàn phần trên server)
+     * @param {string} betId
+     * @param {number} refundAmount
+     */
+    refundTxBet(betId, refundAmount) {
+      const s = getSession();
+      return callRpc('refund_tx_bet', {
+        p_username_key: s.usernameKey,
+        p_password_hash: s.passwordHash,
+        p_bet_id: betId,
+        p_refund_amount: Math.floor(Number(refundAmount) || 0)
+      });
+    },
+
+    /**
      * Bắt đầu 1 ván Flappy Bird trên server để lưu mốc thời gian thực
      */
     startFlappy() {
