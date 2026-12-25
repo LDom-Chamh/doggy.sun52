@@ -8,6 +8,76 @@
   const L = window.SicBoLogic;
   const H = window.SunHost;
   const SYNC = window.SkyAceSync;
+  const SECURE = window.SkyAceSecure || null;
+  const secActive = () => Boolean(SECURE && typeof SECURE.isReady === 'function' && SECURE.isReady());
+  function secApplyBalance(res) {
+    if (!res || !res.ok) return;
+    if (typeof res.balance === 'number' || (typeof res.balance === 'string' && res.balance !== '')) {
+      H.userState.balance = Number(res.balance);
+    }
+    if (typeof res.totalBets === 'number' || (typeof res.totalBets === 'string' && res.totalBets !== '')) {
+      H.userState.totalBets = Number(res.totalBets);
+    }
+    H.syncBalanceAndStats(true);
+    if (typeof renderAccount === 'function') renderAccount();
+    if (typeof renderChips === 'function') renderChips();
+  }
+  function secTrackBet(key, amt) {
+    if (!secActive() || !S.round) return;
+    if (!S.betPromises[key]) S.betPromises[key] = [];
+    const rid = S.round.id;
+    const p = SECURE.placeBet('sicbo', amt, rid, key).then(res => {
+      if (res && res.ok) {
+        secApplyBalance(res);
+        return res;
+      }
+      if (S.round && S.round.id === rid && S.bets[key] >= amt) {
+        H.userState.balance += amt;
+        S.bets[key] -= amt;
+        if (S.bets[key] <= 0) delete S.bets[key];
+        H.syncBalanceAndStats(true);
+        renderMine(key); renderChips(); renderActions(); renderAccount();
+      }
+      toast((res && res.error) || 'Không đặt cược Sicbo được trên server!', 'err');
+      return null;
+    }).catch(() => ({ ok: false, error: 'Lỗi kết nối server.' }));
+    S.betPromises[key].push(p);
+  }
+  function secSettleAll(res) {
+    if (!secActive()) return;
+    const promises = S.betPromises || {};
+    S.betPromises = {};
+    Object.keys(promises).forEach(key => {
+      const info = res && res.per && res.per[key];
+      const won = info && info.mult > 0;
+      const outcome = won ? 'won' : 'lost';
+      const mult = won ? Number(info.mult) : 0;
+      promises[key].forEach(p => {
+        Promise.resolve(p).then(r => {
+          if (!r || !r.betId) return;
+          return SECURE.settleBet(r.betId, outcome, mult).then(sr => {
+            if (sr && sr.ok) secApplyBalance(sr);
+            else if (sr && sr.error) toast(sr.error, 'err');
+          });
+        }).catch(() => {});
+      });
+    });
+  }
+  function secRefundAll() {
+    if (!secActive()) return;
+    const promises = S.betPromises || {};
+    S.betPromises = {};
+    Object.keys(promises).forEach(key => {
+      promises[key].forEach(p => {
+        Promise.resolve(p).then(r => {
+          if (!r || !r.betId) return;
+          return SECURE.settleBet(r.betId, 'refunded', 1).then(sr => {
+            if (sr && sr.ok) secApplyBalance(sr);
+          });
+        }).catch(() => {});
+      });
+    });
+  }
   const screen = document.getElementById('sicbo-screen');
   const stageEl = document.getElementById('sicbo-stage');
   if (!L || !H || !screen || !stageEl) return;
@@ -87,7 +157,7 @@
 
   // ---------- Trạng thái ----------
   const S = {
-    active: false, phase: 'idle', phaseEnd: 0, phaseStart: 0, round: null, bets: {}, prevBets: null, bonus: null,
+    active: false, phase: 'idle', phaseEnd: 0, phaseStart: 0, round: null, bets: {}, betPromises: {}, prevBets: null, bonus: null,
     chipIdx: 2, chipOff: 0, pool: {}, botChipCount: {}, settled: true, counted: false, lastKeyShown: false,
     tickTimer: 0, botTimer: 0, shakeTimer: 0, nanTimer: 0, toastTimer: 0
   };
@@ -576,7 +646,7 @@
     stageEl.classList.remove('sb-bonus-on');
     $('#sb-banner').classList.remove('on'); $('#sb-toadcall').classList.remove('on');
     resetVaseTransform();
-    S.bets = {}; S.pool = {}; S.botChipCount = {}; S.bonus = null; S.settled = false; S.counted = false; S.lastKeyShown = false;
+    S.bets = {}; S.betPromises = {}; S.pool = {}; S.botChipCount = {}; S.bonus = null; S.settled = false; S.counted = false; S.lastKeyShown = false;
     let id, dice, key;
     if (syncState) {
       id = syncState.roundId; dice = syncState.dice; key = syncState.key;
@@ -717,7 +787,9 @@
     Object.values(res.per).forEach(p => { if (p.mult > st.bestMult) st.bestMult = p.mult; });
     store.hist.unshift({ id: r.id, d: r.dice, k: r.key, h: r.md5 });
     if (res.stake > 0) store.mine.unshift({ id: r.id, d: r.dice, bet: res.stake, ret: res.ret, bonus: S.bonus && res.per[S.bonus.key] && res.per[S.bonus.key].mult ? S.bonus.mul : 0 });
-    saveStore(); H.syncBalanceAndStats();
+    saveStore();
+    if (res.stake > 0 && secActive()) secSettleAll(res);
+    H.syncBalanceAndStats(secActive());
     return res;
   }
 
@@ -773,8 +845,9 @@
     if (H.userState.balance < amt) { toast('Số dư không đủ', 'err'); return false; }
     H.userState.balance -= amt; S.bets[key] = cur + amt;
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
+    if (secActive()) secTrackBet(key, amt);
     if (isSynced()) { SYNC.broadcastSicboBet(S.round.id, key, amt, myClientId); if (SYNC.trackSicboPlayer) SYNC.trackSicboPlayer(getMyPresenceInfo()); }
-    H.syncBalanceAndStats();
+    H.syncBalanceAndStats(secActive());
     throwMyChip(key, amt);
     renderMine(key); renderChips(); renderActions(); renderAccount(); ensureAffordableChip(); renderChips();
     return true;
@@ -784,9 +857,9 @@
     const total = Object.values(S.prevBets).reduce((a, b) => a + b, 0);
     if (!total) return;
     if (H.userState.balance < total) return toast('Số dư không đủ để lặp lại', 'err');
-    Object.entries(S.prevBets).forEach(([k, v], i) => { const info = L.cellInfo(k); const a = Math.min(v, info.max); H.userState.balance -= a; S.bets[k] = (S.bets[k] || 0) + a; renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, a), i * 70); });
+    Object.entries(S.prevBets).forEach(([k, v], i) => { const info = L.cellInfo(k); const a = Math.min(v, info.max); H.userState.balance -= a; S.bets[k] = (S.bets[k] || 0) + a; if (secActive()) secTrackBet(k, a); renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, a), i * 70); });
     if (!S.counted) { S.counted = true; H.userState.totalBets += 1; }
-    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount();
+    H.syncBalanceAndStats(secActive()); renderChips(); renderActions(); renderAccount();
   }
   function doubleBets() {
     if (S.phase !== 'bet') return;
@@ -794,8 +867,8 @@
     if (!total) return;
     for (const [k, v] of Object.entries(S.bets)) if (v * 2 > L.cellInfo(k).max) return toast('Có tụ vượt mức cược tối đa', 'err');
     if (H.userState.balance < total) return toast('Số dư không đủ để nhân đôi', 'err');
-    Object.entries(S.bets).forEach(([k, v], i) => { H.userState.balance -= v; S.bets[k] = v * 2; renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, v), i * 70); });
-    H.syncBalanceAndStats(); renderChips(); renderActions(); renderAccount();
+    Object.entries(S.bets).forEach(([k, v], i) => { H.userState.balance -= v; S.bets[k] = v * 2; if (secActive()) secTrackBet(k, v); renderMine(k); if (i < 8) setTimeout(() => throwMyChip(k, v), i * 70); });
+    H.syncBalanceAndStats(secActive()); renderChips(); renderActions(); renderAccount();
   }
 
   // ---------- Thống kê / lịch sử / xếp hạng / cài đặt ----------
@@ -982,7 +1055,11 @@
     // Rời bàn: đang cược thì hoàn tiền; đã khóa cược thì tính kết quả luôn để không mất tiền oan
     if (S.phase === 'bet') {
       const refund = Object.values(S.bets).reduce((a, b) => a + b, 0);
-      if (refund) { H.userState.balance += refund; if (S.counted) H.userState.totalBets = Math.max(0, H.userState.totalBets - 1); }
+      if (refund) {
+        if (secActive()) secRefundAll();
+        H.userState.balance += refund;
+        if (S.counted) H.userState.totalBets = Math.max(0, H.userState.totalBets - 1);
+      }
       S.bets = {};
     } else if (S.phase !== 'shake' && !S.settled && S.round) settleRound(true);
     S.active = false; stopLoop(); stopChat(); closeModals();
@@ -992,7 +1069,7 @@
     const jStack = $('#sb-join-stack'); if (jStack) jStack.innerHTML = '';
     S.phase = 'idle'; stageEl.dataset.phase = 'idle'; seatState.me = -1; seatState.peers = {};
     screen.classList.remove('active'); lobby.classList.add('active');
-    H.syncBalanceAndStats();
+    H.syncBalanceAndStats(secActive());
   }
 
   // ---------- Khởi tạo ----------
